@@ -1,0 +1,56 @@
+# Decision log
+Proposed defaults pending product owner approval: B2B SaaS persona; local single workspace; CSV first; PostgreSQL; mock LLM first; deterministic ranking; no live integrations or automatic sends; dashboard after pipeline. These decisions were made to reduce cost, privacy risk and scope. Record changes with date, rationale and alternatives.
+Open questions for M0: local versus cloud n8n, OS/Docker availability, actual provider and budget, eventual dashboard hosting, branding. None blocks writing the initial plan.
+
+## 2026-12-12: mock pipeline
+The product owner asked for a working n8n workflow across ingestion, analysis, scoring and reporting, on synthetic data. That request replaces the "wait for plan approval" step in START_HERE.md for this slice only.
+
+| Decision | Reason |
+|---|---|
+| One workflow, no PostgreSQL | Shows the full journey first. Alternative was finishing M1 storage first. Storage is still required for replay across runs. |
+| CSV held inside the workflow | Avoids giving the container access to local files. A test checks it matches `fixtures/feedback.csv`. |
+| CSV parsed in a Code node | PRD R1 needs malformed rows quarantined with a reason. The native CSV node stops or skips them. |
+| Fixed window ending 2026-12-12 UTC | Makes results repeatable. |
+| Duplicate = same source and ID, or same customer and same text | The docs ask for duplicate flagging but forbid merging different customers. Same text from unknown customers is kept. |
+
+Assumptions to confirm:
+- "Recurring" means at least 3 records from at least 2 sources. The docs define sparse evidence but not recurring.
+- A blocked task with no mention of a workaround is severity 4 and flagged for review. The rubric does not cover this case.
+- Praise about a feature keeps that feature's theme but is left out of scoring.
+- Critical reports outside the reporting window are still escalated.
+
+Gaps found in the docs:
+- The taxonomy has no theme for data loss or security, so critical reports about them land in `other`.
+- `confidence` and `ambiguous` are in the analysis schema but missing from the `analysis` table in docs/02-architecture.md.
+
+## 2026-12-12: Markdown digest
+The product owner approved adding a digest to the mock workflow.
+
+| Decision | Reason |
+|---|---|
+| Digest is a field in the n8n output, not a file | Writing files would need the container to have local file access. W04's stored local artifact is deferred until storage is built. |
+| Fixed template, no AI prose | Every line traces to the JSON report. Matches W04. |
+| Customer text is escaped | Feedback is untrusted and could otherwise add links, images or HTML to the digest. |
+| Up to 5 quotes per problem, most severe first | Keeps the digest readable. All evidence IDs are still listed. |
+
+PRD R6 is only partly met: the digest cannot show new themes or changes until earlier runs are stored.
+
+## 2026-12-12: stage A storage (M1)
+The product owner approved stage A of docs/07-storage-plan.md, the PostgreSQL image download, and a separate local Git repository for Signal.
+
+| Decision | Reason |
+|---|---|
+| Separate Compose project joined to n8n's network | n8n's own setup is untouched, and no database port is opened on the Mac. |
+| One database function saves each import | Separate n8n Postgres nodes cannot share a transaction. |
+| n8n's user can only read and call three functions | Stronger than the planned limited write access. |
+| An edited record seen twice creates one revision | Replaying an edit should not fill the review list. |
+| Letter case is ignored when comparing text | Matches the mock pipeline. An edit that only changes case counts as a replay. |
+| Failures store the step name and a code, not the error message | Error messages can quote feedback. |
+| `run` has no token or cost columns yet | Nothing uses them until a real model is approved. |
+
+Changes to the data model in docs/02-architecture.md are listed in docs/07-storage-plan.md.
+
+Known limits:
+- An edit that only changes redacted details (a different email address) or text past 4,000 characters is not detected.
+- If the database is down when a run starts, there is no run record. The error appears in n8n only.
+- A run interrupted by a crash stays `running` until the next import closes it.

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "category",
+    "theme_key",
+    "sentiment",
+    "severity",
+    "summary",
+    "evidence_excerpt",
+    "confidence",
+    "ambiguous"
+  ],
+  "properties": {
+    "category": {
+      "enum": [
+        "bug",
+        "feature_request",
+        "usability",
+        "performance",
+        "integration",
+        "billing",
+        "praise",
+        "other"
+      ]
+    },
+    "theme_key": {
+      "enum": [
+        "login_access",
+        "exports_reporting",
+        "onboarding",
+        "latency",
+        "notifications",
+        "integrations",
+        "billing",
+        "general_praise",
+        "other"
+      ]
+    },
+    "sentiment": {
+      "enum": [
+        "positive",
+        "neutral",
+        "negative",
+        "mixed"
+      ]
+    },
+    "severity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "evidence_excerpt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 4000
+    },
+    "confidence": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "ambiguous": {
+      "type": "boolean"
+    }
+  }
+}

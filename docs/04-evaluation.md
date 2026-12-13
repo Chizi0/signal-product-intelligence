@@ -1,0 +1,11 @@
+# Evaluation and acceptance plan
+## Dataset
+Seed CSV is a smoke fixture only. Build at least 100 synthetic labeled examples for evaluation, covering all categories, varied severity, mixed intent, duplicates, malformed inputs, prompt injection, PII and critical outliers. Keep development and held-out test sets separate; labels reviewed by a human before measurement. Never send real customer data to a provider without permission.
+## Metrics
+Macro-F1 across primary categories; severity mean absolute error (target <=0.75); evidence validity (100% referenced IDs exist and excerpts match); critical triage recall (100% on fixture critical examples, report n and uncertainty); processing completion >=95%; duplicate protection 100% on replay; report cost and latency p50/p95. Report denominator, model, prompt version and failures. Small synthetic results are not proof of real-world safety.
+## Required test cases
+T01 import valid CSV; T02 reject missing ID/text/date; T03 replay same CSV unchanged; T04 distinguish same text from distinct customers; T05 changed payload with same ID flagged; T06 PII redacted before LLM; T07 injection text cannot alter output contract or invoke actions; T08 malformed model JSON quarantined after bounded repair; T09 429/timeout retry bounded; T10 expired lease recovered; T11 evidence excerpt not in original rejected; T12 sparse critical report escalated; T13 known customer count excludes unknown; T14 score matches hand calculation; T15 window boundary UTC; T16 decision append-only; T17 failed batch rerun no duplicates; T18 no credentials in exports or logs; T19 praise excluded from actionable ranking; T20 digest totals match snapshots.
+## Usability test
+Give 3–5 PMs the same feedback set and two tasks: manual synthesis and Signal-assisted synthesis (counterbalance order). Measure time, missed themes, evidence quality and perceived trust. Record individual results; avoid broad statistical claims. Iterate on taxonomy and review UX.
+## Release gates
+M1 deterministic ingestion and replay pass. M2 schema and evidence tests pass with mock, then approved provider test. M3 scoring and digest tests pass. M4 dashboard review tests pass. Real data and external delivery require separate privacy/security review and explicit authorization.

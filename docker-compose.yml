@@ -1,0 +1,35 @@
+# Signal's database only. n8n runs from its own Compose project and is not changed by this file.
+name: signal
+
+services:
+  db:
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_DB: signal
+      POSTGRES_PASSWORD: ${SIGNAL_DB_ADMIN_PASSWORD:?Run scripts/setup-db.sh first}
+      SIGNAL_DB_APP_PASSWORD: ${SIGNAL_DB_APP_PASSWORD:?Run scripts/setup-db.sh first}
+    # Small memory settings, and no feedback text in the logs when a query fails.
+    command: >
+      postgres -c shared_buffers=32MB -c max_connections=30
+      -c log_min_error_statement=panic -c log_error_verbosity=terse
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      n8n:
+        aliases: [signal-db]
+    # No ports: the database is reachable only from containers on n8n's network.
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'signal']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  db-data:
+
+networks:
+  n8n:
+    name: n8n_default
+    external: true

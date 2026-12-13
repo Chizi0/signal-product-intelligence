@@ -1,0 +1,386 @@
+{
+  "report_type": "signal_product_intelligence",
+  "report_version": "1.0",
+  "analysis_notice": {
+    "analysis_mode": "mock",
+    "is_ai_generated": false,
+    "data_is_synthetic": true,
+    "model_id": "mock-keyword-rules-v1",
+    "message": "MOCK ANALYSIS of synthetic data. Keyword rules, not AI. Do not use for real product decisions.",
+    "api_calls": 0,
+    "cost_usd": 0
+  },
+  "run": {
+    "run_id": "2",
+    "generated_at": "2026-12-13T04:11:11.141Z"
+  },
+  "window": {
+    "start_utc": "2026-11-12T00:00:00.000Z",
+    "end_utc": "2026-12-12T00:00:00.000Z",
+    "recent_from_utc": "2026-12-05T00:00:00.000Z",
+    "days": 30
+  },
+  "summary": {
+    "headline": "1 recurring problem(s), 1 critical report(s) needing urgent human triage",
+    "top_priority_theme": "exports_reporting",
+    "recurring_themes": [
+      "exports_reporting"
+    ]
+  },
+  "critical_escalations": [
+    {
+      "record_id": "ticket:t2",
+      "theme_key": "login_access",
+      "severity": 5,
+      "why_escalated": "Task blocked, customer states there is no workaround",
+      "evidence_excerpt": "I cannot sign in and have no workaround.",
+      "occurred_at": "2026-12-04T12:00:00.000Z",
+      "in_reporting_window": true,
+      "triage_status": "needs_urgent_human_triage",
+      "incident_verified": false,
+      "notification_sent": false
+    }
+  ],
+  "opportunities": [
+    {
+      "rank": 1,
+      "theme_key": "exports_reporting",
+      "problem": "Exports and reporting: 4 record(s) from 3 source(s)",
+      "discovery_priority_score": 43,
+      "is_recurring": true,
+      "sparse_evidence": false,
+      "contains_critical_report": false,
+      "record_count": 4,
+      "sources": [
+        "review",
+        "survey",
+        "ticket"
+      ],
+      "distinct_customers_known": 3,
+      "records_with_unknown_customer": 1,
+      "score_breakdown": {
+        "formula_version": "discovery-priority-v1",
+        "unrounded_score": 43.3125,
+        "points": {
+          "frequency": 8,
+          "severity": 15.3125,
+          "corroboration": 15,
+          "recency": 5
+        },
+        "weights": {
+          "frequency": 0.4,
+          "severity": 0.35,
+          "corroboration": 0.15,
+          "recency": 0.1
+        },
+        "inputs": {
+          "frequency": "4 of 20 records",
+          "severity": "mean 2.75 on a 1 to 5 scale",
+          "corroboration": "3 of 3 sources",
+          "recency": "2 of 4 records in the final 7 days"
+        }
+      },
+      "evidence_ids": [
+        "ticket:t1",
+        "survey:s1",
+        "review:r2",
+        "ticket:t4"
+      ],
+      "evidence": [
+        {
+          "record_id": "ticket:t1",
+          "occurred_at": "2026-12-01T12:00:00.000Z",
+          "category": "bug",
+          "sentiment": "negative",
+          "severity": 4,
+          "excerpt": "CSV export fails every time. I cannot complete my weekly report.",
+          "same_text_as_earlier_records": []
+        },
+        {
+          "record_id": "survey:s1",
+          "occurred_at": "2026-12-02T12:00:00.000Z",
+          "category": "feature_request",
+          "sentiment": "neutral",
+          "severity": 1,
+          "excerpt": "Please add scheduled CSV exports.",
+          "same_text_as_earlier_records": []
+        },
+        {
+          "record_id": "review:r2",
+          "occurred_at": "2026-12-07T12:00:00.000Z",
+          "category": "usability",
+          "sentiment": "negative",
+          "severity": 2,
+          "excerpt": "The export button is hard to find.",
+          "same_text_as_earlier_records": []
+        },
+        {
+          "record_id": "ticket:t4",
+          "occurred_at": "2026-12-08T12:00:00.000Z",
+          "category": "bug",
+          "sentiment": "negative",
+          "severity": 4,
+          "excerpt": "CSV export fails every time. I cannot complete my weekly report.",
+          "same_text_as_earlier_records": [
+            "ticket:t1"
+          ]
+        }
+      ],
+      "proposed_discovery_action": "Review the evidence, reproduce the reported problems and interview affected customers.",
+      "uncertainty": [
+        "1 record(s) have no customer ID, so the number of affected customers is unknown.",
+        "Records in one theme may have different root causes. Labels come from mock keyword rules."
+      ],
+      "decision_status": "pending_pm_review"
+    },
+    {
+      "rank": 2,
+      "theme_key": "login_access",
+      "problem": "Login and access: 1 record(s) from 1 source(s)",
+      "discovery_priority_score": 42,
+      "is_recurring": false,
+      "sparse_evidence": true,
+      "contains_critical_report": true,
+      "record_count": 1,
+      "sources": [
+        "ticket"
+      ],
+      "distinct_customers_known": 1,
+      "records_with_unknown_customer": 0,
+      "score_breakdown": {
+        "formula_version": "discovery-priority-v1",
+        "unrounded_score": 42,
+        "points": {
+          "frequency": 2,
+          "severity": 35,
+          "corroboration": 5,
+          "recency": 0
+        },
+        "weights": {
+          "frequency": 0.4,
+          "severity": 0.35,
+          "corroboration": 0.15,
+          "recency": 0.1
+        },
+        "inputs": {
+          "frequency": "1 of 20 records",
+          "severity": "mean 5 on a 1 to 5 scale",
+          "corroboration": "1 of 3 sources",
+          "recency": "0 of 1 records in the final 7 days"
+        }
+      },
+      "evidence_ids": [
+        "ticket:t2"
+      ],
+      "evidence": [
+        {
+          "record_id": "ticket:t2",
+          "occurred_at": "2026-12-04T12:00:00.000Z",
+          "category": "bug",
+          "sentiment": "negative",
+          "severity": 5,
+          "excerpt": "I cannot sign in and have no workaround.",
+          "same_text_as_earlier_records": []
+        }
+      ],
+      "proposed_discovery_action": "Triage the critical report urgently and verify it with the reporting customer, whatever the score.",
+      "uncertainty": [
+        "Sparse evidence: fewer than 3 records or only one source.",
+        "Records in one theme may have different root causes. Labels come from mock keyword rules."
+      ],
+      "decision_status": "pending_pm_review"
+    },
+    {
+      "rank": 3,
+      "theme_key": "notifications",
+      "problem": "Notifications: 1 record(s) from 1 source(s)",
+      "discovery_priority_score": 26,
+      "is_recurring": false,
+      "sparse_evidence": true,
+      "contains_critical_report": false,
+      "record_count": 1,
+      "sources": [
+        "ticket"
+      ],
+      "distinct_customers_known": 1,
+      "records_with_unknown_customer": 0,
+      "score_breakdown": {
+        "formula_version": "discovery-priority-v1",
+        "unrounded_score": 25.75,
+        "points": {
+          "frequency": 2,
+          "severity": 8.75,
+          "corroboration": 5,
+          "recency": 10
+        },
+        "weights": {
+          "frequency": 0.4,
+          "severity": 0.35,
+          "corroboration": 0.15,
+          "recency": 0.1
+        },
+        "inputs": {
+          "frequency": "1 of 20 records",
+          "severity": "mean 2 on a 1 to 5 scale",
+          "corroboration": "1 of 3 sources",
+          "recency": "1 of 1 records in the final 7 days"
+        }
+      },
+      "evidence_ids": [
+        "ticket:t3"
+      ],
+      "evidence": [
+        {
+          "record_id": "ticket:t3",
+          "occurred_at": "2026-12-06T12:00:00.000Z",
+          "category": "usability",
+          "sentiment": "negative",
+          "severity": 2,
+          "excerpt": "Notification settings are confusing.",
+          "same_text_as_earlier_records": []
+        }
+      ],
+      "proposed_discovery_action": "Check for more evidence before investing. Contact the reporting customer(s) if known.",
+      "uncertainty": [
+        "Sparse evidence: fewer than 3 records or only one source.",
+        "Records in one theme may have different root causes. Labels come from mock keyword rules."
+      ],
+      "decision_status": "pending_pm_review"
+    },
+    {
+      "rank": 4,
+      "theme_key": "latency",
+      "problem": "Speed and loading: 1 record(s) from 1 source(s)",
+      "discovery_priority_score": 25,
+      "is_recurring": false,
+      "sparse_evidence": true,
+      "contains_critical_report": false,
+      "record_count": 1,
+      "sources": [
+        "review"
+      ],
+      "distinct_customers_known": 1,
+      "records_with_unknown_customer": 0,
+      "score_breakdown": {
+        "formula_version": "discovery-priority-v1",
+        "unrounded_score": 24.5,
+        "points": {
+          "frequency": 2,
+          "severity": 17.5,
+          "corroboration": 5,
+          "recency": 0
+        },
+        "weights": {
+          "frequency": 0.4,
+          "severity": 0.35,
+          "corroboration": 0.15,
+          "recency": 0.1
+        },
+        "inputs": {
+          "frequency": "1 of 20 records",
+          "severity": "mean 3 on a 1 to 5 scale",
+          "corroboration": "1 of 3 sources",
+          "recency": "0 of 1 records in the final 7 days"
+        }
+      },
+      "evidence_ids": [
+        "review:r1"
+      ],
+      "evidence": [
+        {
+          "record_id": "review:r1",
+          "occurred_at": "2026-12-03T12:00:00.000Z",
+          "category": "performance",
+          "sentiment": "negative",
+          "severity": 3,
+          "excerpt": "Reports take two minutes to load.",
+          "same_text_as_earlier_records": []
+        }
+      ],
+      "proposed_discovery_action": "Check for more evidence before investing. Contact the reporting customer(s) if known.",
+      "uncertainty": [
+        "Sparse evidence: fewer than 3 records or only one source.",
+        "Records in one theme may have different root causes. Labels come from mock keyword rules."
+      ],
+      "decision_status": "pending_pm_review"
+    }
+  ],
+  "unscored_themes": [],
+  "praise": [
+    {
+      "record_id": "survey:s2",
+      "theme_key": "onboarding",
+      "excerpt": "Love the new onboarding."
+    }
+  ],
+  "review_queue": [
+    {
+      "record_id": "ticket:t1",
+      "flags": [
+        "confirm_whether_workaround_exists"
+      ],
+      "reasons": []
+    },
+    {
+      "record_id": "ticket:t2",
+      "flags": [
+        "critical_severity"
+      ],
+      "reasons": []
+    },
+    {
+      "record_id": "review:r2",
+      "flags": [
+        "possible_prompt_injection"
+      ],
+      "reasons": []
+    },
+    {
+      "record_id": "ticket:t4",
+      "flags": [
+        "confirm_whether_workaround_exists"
+      ],
+      "reasons": []
+    }
+  ],
+  "data_quality": {
+    "counts": {
+      "rows_received": 10,
+      "analyzed": 8,
+      "quarantined": 1,
+      "duplicates": 1,
+      "revisions_to_review": 0,
+      "analysis_failed": 0
+    },
+    "counts_reconcile": true,
+    "outside_window": [],
+    "quarantined": [
+      {
+        "row_number": 9,
+        "record_id": "ticket:bad",
+        "reasons": [
+          "missing_text",
+          "invalid_date_or_missing_timezone"
+        ],
+        "duplicate_of": null
+      }
+    ],
+    "duplicates": [
+      {
+        "row_number": 10,
+        "record_id": "ticket:t1",
+        "reasons": [
+          "same_record_replayed"
+        ],
+        "duplicate_of": "ticket:t1"
+      }
+    ],
+    "revisions_to_review": []
+  },
+  "limitations": [
+    "Scores rank discovery work. They do not measure reach, revenue, effort or business impact.",
+    "Counts describe this sample only, not the whole customer base.",
+    "Severity reflects what customers stated. No incident has been verified.",
+    "Duplicates are detected within one run. There is no database yet, so nothing is remembered between runs."
+  ]
+}
