@@ -6,7 +6,9 @@ import { writeFileSync } from 'node:fs';
 
 const WORKFLOWS = {
   'signal-mock-pipeline.json': process.env.SIGNAL_WORKFLOW_ID || 'gOzue6cjufUcX4z2',
-  'w01-ingest.json': process.env.SIGNAL_W01_ID || 'signalW01Ingest1'
+  'w01-ingest.json': process.env.SIGNAL_W01_ID || 'signalW01Ingest1',
+  'w02-analyze.json': process.env.SIGNAL_W02_ID || 'signalW02Analyz1',
+  'w06-errors.json': process.env.SIGNAL_W06_ID || 'signalW06Errors1'
 };
 const CONTAINER = process.env.N8N_CONTAINER || 'n8n-n8n-1';
 const KEEP = ['id', 'name', 'description', 'active', 'nodes', 'connections', 'settings', 'nodeGroups', 'versionId'];

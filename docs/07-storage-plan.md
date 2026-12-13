@@ -1,5 +1,5 @@
 # Storage plan: PostgreSQL
-Status: **stage A approved and built on 2026-12-12.** Stages B and C are proposed, not approved. Results are in docs/TEST-RESULTS.md.
+Status: **stages A and B approved and built on 2026-12-12.** Stage C is proposed, not approved. Results are in docs/TEST-RESULTS.md.
 
 ## Summary
 Signal currently forgets everything when a run ends. This plan adds a local PostgreSQL database so that it can:
@@ -96,7 +96,7 @@ Imports run in live n8n as well as in the automated tests. The existing 27 tests
 Stopping the container leaves n8n as it was and keeps the data. Deleting the stored data is a separate command that asks first.
 
 ## Stage B: remember analysis
-**SIGNAL - W02 Analyze** takes up to 20 pending records at a time, runs the same mock rules and quote checks, and saves the results. A record claimed by a crashed run is released after a time limit. Temporary failures are retried up to 3 times. Adds an error workflow (W06). Covers T08, T09 and T10 using simulated failures.
+**SIGNAL - W02 Analyze** takes up to 20 pending records at a time, runs the same mock rules and quote checks, and saves the results. A record claimed by a crashed run is released after a time limit. Temporary failures are retried up to 3 times. Adds an error workflow (W06). Covers T08, T09 and T10 using simulated failures. W06 is built but not active, because n8n starts error workflows for automatic runs only.
 
 Still needed for M2 after this: the evaluation harness and at least 100 labeled examples.
 
