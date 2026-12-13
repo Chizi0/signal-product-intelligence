@@ -7,6 +7,75 @@ Proposed stack: n8n for orchestration, PostgreSQL for persistence, a configurabl
 
 Official references: https://docs.n8n.io/ ; https://code.claude.com/docs/en/memory ; https://docs.n8n.io/workflows/error-handling/ ; https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.outputparserstructured/
 
+## Product requirements (PRD)
+
+> [!IMPORTANT]
+> **Who it's for:** Product managers and product teams at small B2B SaaS companies.  
+> **Problem:** Fragmented feedback makes roadmap discovery slow, inconsistent and vulnerable to bias.  
+> **Success:** Reduce feedback synthesis time by at least 50% without sacrificing evidence quality or human control. This is a proposed validation target, not an achieved outcome.
+
+### Problem statement
+Customer feedback lives across support tickets, surveys, reviews and interviews. Teams spend time manually consolidating and interpreting it, while duplicate complaints and vocal customers can distort priorities. Signal aims to turn this information into traceable discovery opportunities rather than automatically dictate the roadmap.
+
+### Target users
+- **Primary:** Product managers at small B2B SaaS teams with hundreds of feedback items and limited research capacity.
+- **Secondary:** Product operations, customer experience, product marketing and founders.
+
+The initial persona is a hypothesis to validate through user research.
+
+### Goals and non-goals
+| Goals | Non-goals (v1) |
+|---|---|
+| Unify, normalize and classify feedback | Autonomous roadmap changes or ticket creation |
+| Surface recurring themes and critical issues | Live competitor scraping or real-time monitoring |
+| Rank discovery opportunities with transparent evidence | Revenue prediction or invented reach estimates |
+| Enable human review and traceable decisions | Multi-tenant SaaS or real patient data |
+
+### User stories
+| As a… | I want to… | So that… |
+|---|---|---|
+| Product manager | Import and deduplicate feedback | I can review a reliable dataset. |
+| Product manager | See themes, severity and supporting evidence | I can prioritize discovery confidently. |
+| Product operations manager | Inspect failures and replay imports safely | I can maintain a reliable workflow. |
+| Product manager | Approve, reject or defer recommendations | I retain ownership of roadmap decisions. |
+| Product marketing or CX manager | Review a weekly intelligence digest | I can understand emerging customer needs. |
+
+### Requirements
+| ID | MVP requirement |
+|---|---|
+| R1 | Validate CSV inputs, quarantine malformed rows, redact sensitive information and prevent duplicate imports. |
+| R2 | Produce schema-valid classifications or an explicit failure status for each accepted record. |
+| R3 | Aggregate themes with counts, date windows, source diversity and supporting record IDs. |
+| R4 | Provide transparent priority scores, inputs, uncertainty and formula version; flag critical issues for human review. |
+| R5 | Capture approval, rejection or deferral with a reason, timestamp and actor. |
+| R6 | Generate a local weekly Markdown digest with evidence and limitations. |
+| R7 | Provide bounded retries, failure reasons and run IDs without duplicate results. |
+| R8 | Show redacted evidence excerpts and resolvable source IDs; never fabricate quotations or identities. |
+
+**Current status:** The repository contains a working rule-based mock pipeline and PostgreSQL ingestion workflow using synthetic data. Live LLM classification, persistent review decisions and the dashboard are planned capabilities, not claims of completed functionality.
+
+### Success metrics
+All figures below are proposed validation targets; see [test results](docs/TEST-RESULTS.md) for observed prototype results.
+
+| Metric | Target | Measurement |
+|---|---|---|
+| Feedback processing | ≥95% of valid records | Valid records processed / valid inputs |
+| Duplicate prevention | 100% on fixture suite | Replay imports and check for duplicate records |
+| Classification quality | Macro-F1 ≥0.80 | Held-out human-labeled feedback |
+| Evidence traceability | 100% resolvable evidence IDs | Validate references against source records |
+| Fabricated quotations | Zero in evaluation set | Compare generated quotations with source text |
+| PM efficiency | ≥50% reduction in median report preparation time | Compare manual and Signal-assisted tasks |
+| Processing cost | ≤$1 per 100 records, subject to model selection | Track model usage and cost |
+
+### Launch plan
+1. **Local prototype:** Demonstrate ingestion, mock analysis, prioritization and reporting with synthetic feedback.
+2. **AI validation:** Integrate a configurable LLM, evaluate classification and evidence grounding, and verify failure handling.
+3. **Usability test:** Recruit 3–5 product managers to compare manual and assisted synthesis using synthetic or consented redacted feedback.
+4. **Iterate:** Refine taxonomy, scoring and review experience using test findings.
+5. **Opt-in pilot:** Consider limited real-world use only after acceptance tests and human review; expand integrations based on validated demand.
+
+See the [full product requirements document](docs/01-PRD.md) for the detailed acceptance criteria and scope.
+
 ## Run W01 Ingest
 You need Docker, Node 22 and the local n8n container, which must be running first because the database joins its network (`n8n_default`).
 
