@@ -1,0 +1,325 @@
+{
+  "id": "signalW04Digest1",
+  "name": "SIGNAL - W04 Digest",
+  "description": "Builds a Markdown digest from a saved period and shows what changed since the one before. MOCK analysis, synthetic data. Manual run only, nothing is sent externally.",
+  "active": false,
+  "nodes": [
+    {
+      "id": "1748dae8-3961-46a5-b446-86e895e1da9d",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -240
+      ],
+      "parameters": {
+        "content": "## SIGNAL W04: digest\nBuilds a readable digest from the saved period in Run Settings, and compares it with the period just before. Fixed template, no AI. Saved in the database, never sent.\n\nRun W03 Aggregate for the period first.",
+        "height": 190,
+        "width": 760,
+        "color": 4
+      }
+    },
+    {
+      "id": "2bff16e2-cf6f-423d-a0c8-d78ffce35171",
+      "name": "Run Digest Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "cab717b6-0382-4ba7-a916-6334781c6f0f",
+      "name": "Run Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "window-end",
+              "name": "window_end_utc",
+              "value": "2026-12-12T00:00:00Z",
+              "type": "string"
+            },
+            {
+              "id": "window-days",
+              "name": "window_days",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "formula-version",
+              "name": "formula_version",
+              "value": "discovery-priority-v1",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e73b4ebc-df5e-4a7c-ace3-5de66ac6f05c",
+      "name": "Start Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.start_run($1, $2) AS run_id",
+        "options": {
+          "queryReplacement": "={{ ['W04 Digest', String($execution.id)] }}"
+        }
+      }
+    },
+    {
+      "id": "64070394-61c5-44f2-9326-169acc7ed496",
+      "name": "Load Saved Periods",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.load_digest($2::timestamptz - make_interval(days => $1::int), $2::timestamptz, $3) AS data",
+        "options": {
+          "queryReplacement": "={{ [$('Run Settings').first().json.window_days, $('Run Settings').first().json.window_end_utc, $('Run Settings').first().json.formula_version] }}"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "bfec58b3-ddd8-4b4a-ab22-3e0e02a788ac",
+      "name": "Compare Periods",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Compares record counts with the period just before, of the same length and formula. Plain arithmetic, no AI.\nconst { current, previous, other_critical, analyzed_since } = $input.first().json.data;\nconst counts = (report) => new Map([...report.opportunities, ...report.unscored_themes].map((t) => [t.theme_key, t.record_count]));\n\nlet comparison;\nif (!previous) comparison = { status: 'no_previous_period' };\nelse if (!previous.report.data_quality.analyzed) comparison = { status: 'previous_period_empty', window: previous.report.window };\nelse {\n  const now = counts(current.report);\n  const before = counts(previous.report);\n  const label = (b, n) => (b === 0 ? 'new' : n === 0 ? 'not reported' : n > b ? 'growing' : n < b ? 'shrinking' : 'unchanged');\n  const order = ['new', 'growing', 'unchanged', 'shrinking', 'not reported'];\n  const themes = [...new Set([...now.keys(), ...before.keys()])].map((key) => {\n    const b = before.get(key) || 0;\n    const n = now.get(key) || 0;\n    return { theme_key: key, before: b, now: n, change: label(b, n) };\n  }).sort((x, y) => order.indexOf(x.change) - order.indexOf(y.change) || Math.abs(y.now - y.before) - Math.abs(x.now - x.before) || x.theme_key.localeCompare(y.theme_key));\n  comparison = {\n    status: 'compared',\n    window: previous.report.window,\n    version: previous.version,\n    analyzed_before: previous.report.data_quality.analyzed,\n    analyzed_now: current.report.data_quality.analyzed,\n    unfinished_before: previous.report.data_quality.waiting_for_analysis + previous.report.data_quality.analysis_failed,\n    themes\n  };\n}\nreturn [{ json: { report: current.report, snapshot_id: current.id, version: current.version, previous_id: previous ? previous.id : null, other_critical, analyzed_since, comparison } }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "0bf42f9f-c7e9-4e45-8f61-f9637e549e78",
+      "name": "Build Markdown Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Turns a saved period snapshot into a readable Markdown digest. Fixed template, no AI. Nothing is sent.\nconst { report, version, snapshot_id, previous_id, other_critical, analyzed_since, comparison } = $input.first().json;\nconst MAX_QUOTES = 5;\n\n// Customer text is untrusted: escape it so it cannot add links, images, HTML or headings to the digest.\nconst safe = (value) => String(value ?? '').replace(/\\s+/g, ' ').trim()\n  .replace(/[\\\\`*_{}\\[\\]()#+\\-!|~<>&]/g, '\\\\$&')\n  .replace(/:\\/\\//g, '\\\\://')\n  .replace(/www\\./gi, (m) => m.slice(0, 3) + '\\\\.');\nconst words = (value) => String(value).replace(/[_:]/g, ' ');\nconst day = (iso) => String(iso).slice(0, 10);\nconst quote = (text) => text ? '\"' + safe(text) + '\"' : 'No clear quote found';\nconst list = (items, empty) => items.length ? items.map((i) => '- ' + i) : [empty];\nconst idOf = (r) => r.record_id ? safe(r.record_id) : 'no ID';\n\nconst counts = report.data_quality;\nconst critical = [...report.critical_escalations, ...other_critical.map((r) => ({ ...r, in_reporting_window: false }))];\n\nfunction changes() {\n  const c = comparison;\n  if (c.status === 'no_previous_period') return ['No earlier period of the same length is saved, so changes cannot be shown. To add one, run W03 Aggregate with the window ending ' + day(report.window.start_utc) + '.'];\n  const span = day(c.window.start_utc) + ' up to, but not including, ' + day(c.window.end_utc);\n  if (c.status === 'previous_period_empty') return ['The previous period (' + span + ') has no analyzed feedback, so changes cannot be judged.'];\n  return [\n    'Compared with ' + span + '. Feedback analyzed: ' + c.analyzed_before + ' before, ' + c.analyzed_now + ' now.',\n    '',\n    ...(c.themes.length ? ['| Problem | Before | Now | Change |', '|---|---|---|---|', ...c.themes.map((t) => '| ' + words(t.theme_key) + ' | ' + t.before + ' | ' + t.now + ' | ' + t.change + ' |')] : ['No problems in either period.']),\n    '',\n    'These are record counts. Small differences can be chance, and more feedback overall raises every count.',\n    ...(c.unfinished_before ? ['', 'The previous period had ' + c.unfinished_before + ' record(s) without analysis, so its counts may be low.'] : [])\n  ];\n}\n\nconst lines = [\n  '# SIGNAL feedback digest',\n  '',\n  '> **MOCK ANALYSIS OF SYNTHETIC DATA.** Labels come from keyword rules, not AI. Do not use for real product decisions.',\n  '',\n  '**Period:** ' + day(report.window.start_utc) + ' up to, but not including, ' + day(report.window.end_utc) + ' (UTC, ' + report.window.days + ' days)  ',\n  '**Saved calculation:** version ' + version,\n  ...(analyzed_since ? ['', '**Out of date:** ' + analyzed_since + ' record(s) were analyzed after this was calculated. Run W03 Aggregate again.'] : []),\n  '',\n  '## At a glance',\n  '',\n  '- Critical reports needing urgent triage: ' + critical.length,\n  '- Recurring problems: ' + report.summary.recurring_themes.length,\n  '- Problems ranked: ' + report.opportunities.length,\n  '- Feedback analyzed: ' + counts.analyzed + ' of ' + counts.records + ' stored records',\n  '',\n  '## Critical reports',\n  '',\n  ...list(critical.map((c) => '**' + idOf(c) + '** (' + words(c.theme_key) + ', ' + day(c.occurred_at) + (c.in_reporting_window ? '' : ', outside the reporting period') + '): ' + quote(c.evidence_excerpt) + ' ' + c.why_escalated + '. Not verified as an incident.'), 'None in this run.'),\n  '',\n  '## Changes since the previous period',\n  '',\n  ...changes(),\n  '',\n  '## Ranked problems',\n  '',\n  'Scores rank what to investigate first. They do not measure reach, revenue or effort.',\n  ''\n];\n\nif (!report.opportunities.length) lines.push('No problems to rank in this period.', '');\nfor (const o of report.opportunities) {\n  const p = o.score_breakdown.points;\n  const top = [...o.evidence].sort((a, b) => b.severity - a.severity).slice(0, MAX_QUOTES);\n  const tags = [o.is_recurring && 'recurring', o.contains_critical_report && 'contains a critical report', o.sparse_evidence && 'sparse evidence'].filter(Boolean);\n  lines.push(\n    '### ' + o.rank + '. ' + o.problem,\n    '',\n    '- **Priority score:** ' + o.discovery_priority_score + ' of 100 (frequency ' + p.frequency + ', severity ' + p.severity + ', sources ' + p.corroboration + ', recency ' + p.recency + '; formula ' + o.score_breakdown.formula_version + ')',\n    '- **Status:** ' + (tags.join(', ') || 'no flags') + '; ' + words(o.decision_status).replace('pm', 'PM'),\n    '- **Known customers:** ' + (o.distinct_customers_known ?? 'unknown'),\n    '- **Next step:** ' + o.proposed_discovery_action,\n    '- **Uncertainty:** ' + o.uncertainty.join(' '),\n    '- **All evidence IDs:** ' + o.evidence_ids.map(safe).join(', '),\n    '',\n    top.length < o.evidence.length ? 'Evidence (' + top.length + ' most severe of ' + o.evidence.length + '):' : 'Evidence:',\n    '',\n    ...top.map((e) => '- ' + idOf(e) + ' (' + day(e.occurred_at) + ', severity ' + e.severity + '): ' + quote(e.excerpt)),\n    ''\n  );\n}\n\nlines.push(\n  '## Praise',\n  '',\n  ...list(report.praise.map((p) => idOf(p) + ' (' + words(p.theme_key) + '): ' + quote(p.excerpt)), 'None in this period.'),\n  '',\n  '## Needs a human check',\n  '',\n  ...list(report.review_queue.map((r) => idOf(r) + ': ' + [...r.flags, ...(r.reasons || [])].map(words).join(', ')), 'Nothing flagged.'),\n  '',\n  '## Data quality',\n  '',\n  '| Stored records | Analyzed | Duplicates | Waiting for analysis | Analysis failed | Edited, needs review |',\n  '|---|---|---|---|---|---|',\n  '| ' + [counts.records, counts.analyzed, counts.duplicates, counts.waiting_for_analysis, counts.analysis_failed, counts.edited_waiting_for_review].join(' | ') + ' |',\n  '',\n  counts.records === counts.analyzed + counts.duplicates + counts.waiting_for_analysis + counts.analysis_failed ? 'Every stored record is accounted for.' : '**Warning: record counts do not add up. Check this period before using it.**',\n  ''\n);\nif (report.unscored_themes.length) lines.push('Not scored because no quote was found: ' + report.unscored_themes.map((t) => words(t.theme_key) + ' (' + t.record_count + ')').join(', '), '');\nlines.push(\n  '## Limitations',\n  '',\n  ...report.limitations.map((l) => '- ' + l),\n  '- \"New\" means not reported in the previous period. It may have been reported earlier.',\n  ''\n);\n\nreturn [{ json: { snapshot_id, previous_id, digest_markdown: lines.join('\\n') } }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "29801873-5c1f-45db-a9bb-9d2efc08eb5a",
+      "name": "Save Digest",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.save_digest($1::uuid, $2::uuid, $3::uuid, $4) AS saved",
+        "options": {
+          "queryReplacement": "={{ [$('Start Run').first().json.run_id, $json.snapshot_id, $json.previous_id, $json.digest_markdown] }}"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "156604e0-5e0c-47a0-8c74-84d317136f8b",
+      "name": "Digest Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Copy digest_markdown to read or share the digest.\nconst saved = $input.first().json.saved;\nreturn [{ json: { message: saved.is_new ? 'New digest saved.' : 'This digest was already saved. Nothing changed.', digest_markdown: $('Build Markdown Digest').first().json.digest_markdown, ...saved } }];"
+      }
+    },
+    {
+      "id": "bfcccef6-cb54-4ecf-9ae4-f9753ad6771a",
+      "name": "Mark Run Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1344,
+        240
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.fail_run($1::uuid, $2, $3) AS run_status",
+        "options": {
+          "queryReplacement": "={{ [$('Start Run').first().json.run_id, $prevNode.name, 'step_failed'] }}"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "93c4ee74-0afb-425a-8885-95f909cd80f9",
+      "name": "Stop With Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        240
+      ],
+      "parameters": {
+        "errorMessage": "No digest was saved. If Load Saved Periods is the failed step, run W03 Aggregate for this period first. See signal.run and signal.errors."
+      }
+    }
+  ],
+  "connections": {
+    "Run Digest Manually": {
+      "main": [
+        [
+          {
+            "node": "Run Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Settings": {
+      "main": [
+        [
+          {
+            "node": "Start Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Run": {
+      "main": [
+        [
+          {
+            "node": "Load Saved Periods",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Saved Periods": {
+      "main": [
+        [
+          {
+            "node": "Compare Periods",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Periods": {
+      "main": [
+        [
+          {
+            "node": "Build Markdown Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Markdown Digest": {
+      "main": [
+        [
+          {
+            "node": "Save Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Digest": {
+      "main": [
+        [
+          {
+            "node": "Digest Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Run Failed": {
+      "main": [
+        [
+          {
+            "node": "Stop With Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "availableInMCP": true,
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveExecutionProgress": false,
+    "executionTimeout": 120
+  },
+  "nodeGroups": [],
+  "versionId": "6dfb49ec-b078-42f2-bd25-4271016dc554"
+}

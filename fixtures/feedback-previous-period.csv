@@ -1,0 +1,8 @@
+source,external_id,customer_key,occurred_at,text
+ticket,p1,c1,2026-10-20T12:00:00Z,CSV export fails when I pick a date range.
+survey,p2,c7,2026-10-25T12:00:00Z,Please add a PDF report.
+review,p3,c8,2026-10-28T12:00:00Z,The dashboard is slow to load.
+ticket,p4,c9,2026-11-02T12:00:00Z,Pages take ten seconds to load.
+survey,p5,c10,2026-11-05T12:00:00Z,Search feels laggy.
+review,p6,c11,2026-11-07T12:00:00Z,Alerts are confusing.
+ticket,p7,c12,2026-11-09T12:00:00Z,My invoice is wrong.

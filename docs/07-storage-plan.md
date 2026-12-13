@@ -1,5 +1,5 @@
 # Storage plan: PostgreSQL
-Status: **stages A and B approved and built on 2026-12-12.** Stage C is proposed, not approved. Results are in docs/TEST-RESULTS.md.
+Status: **stages A, B and C approved and built by 2026-12-13.** Results are in docs/TEST-RESULTS.md.
 
 ## Summary
 Signal currently forgets everything when a run ends. This plan adds a local PostgreSQL database so that it can:
@@ -103,7 +103,7 @@ Still needed for M2 after this: the evaluation harness and at least 100 labeled 
 ## Stage C: compare periods
 **SIGNAL - W03 Aggregate** saves scored problems for a period. **SIGNAL - W04 Digest** builds the digest from them and compares it with the previous period of the same length and formula. Covers T15, T17 and T20.
 
-One issue to settle then: the spec overwrites a saved score when a period is recalculated, but PM decisions will point at that score. I recommend keeping every version, so a decision always shows the evidence the PM saw.
+Settled for stage C: every version is kept. The spec overwrites a saved score when a period is recalculated, but PM decisions will point at that score. Keeping every version means a decision always shows the evidence the PM saw.
 
 ## Risks
 | Risk | Response |

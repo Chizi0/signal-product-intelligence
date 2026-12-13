@@ -56,7 +56,7 @@ function fullRun(faults = {}, overrides = {}) {
   throw new Error('the run did not finish');
 }
 function seed(csv = fixture) {
-  admin('TRUNCATE signal.analysis, signal.errors, signal.feedback_revision, signal.feedback, signal.run');
+  admin('TRUNCATE signal.digest, signal.theme_snapshot_evidence, signal.theme_snapshot, signal.period_snapshot, signal.analysis, signal.errors, signal.feedback_revision, signal.feedback, signal.run');
   const s = setValues(w01, 'Run Settings');
   let items = [{ json: { csv_text: csv } }];
   for (const name of ['Parse and Validate Rows', 'Normalize and Redact', 'Build Import Batch']) items = runCode(w01, name, items, s);

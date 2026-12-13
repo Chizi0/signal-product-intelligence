@@ -1,10 +1,10 @@
 #!/bin/bash
 # Applies new files in db/migrations to a Signal database. Safe to run again.
-# Usage: scripts/migrate.sh [signal|signal_test|signal_test_analyze]
+# Usage: scripts/migrate.sh [signal|signal_test|signal_test_analyze|signal_test_periods]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DB="${1:-signal}"
-case "$DB" in signal|signal_test|signal_test_analyze) ;; *) echo "Unknown database: $DB" >&2; exit 1;; esac
+case "$DB" in signal|signal_test|signal_test_analyze|signal_test_periods) ;; *) echo "Unknown database: $DB" >&2; exit 1;; esac
 sql() { docker compose exec -T db psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$DB" "$@"; }
 
 # Roles are shared by every database in the container. The password is read inside the container, not passed as an argument.

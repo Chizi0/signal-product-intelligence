@@ -104,3 +104,32 @@ Also tested: two runs at once, batch and run limits, late results, and database 
 
 ## Problem found and fixed
 With no work left, the first version of the claim function told n8n to wait 1 second, repeatedly. A test caught it before it reached the real database.
+
+# Test results: W03 Aggregate and W04 Digest (stage C, M3)
+Run 2026-12-13 UTC on n8n 3.5.6, PostgreSQL 17.12 and Node 22.11.0. Synthetic data and mock analysis only.
+
+## Live n8n runs
+| Run | Workflow and setup | Result |
+|---|---|---|
+| 23 | W03, current period | Pass. Scores 43, 42, 26 and 25, the same as the mock pipeline. |
+| 24 | W04, no earlier period saved | Pass. Digest saved with no earlier period linked. |
+| 25, 26 | W01 and W02, 7 synthetic records for the earlier period | Pass. 7 saved and analyzed. |
+| 27 | W03, earlier period | Pass. |
+| 28 | W04, both periods saved | Pass. 1 new, 1 growing, 1 unchanged, 1 shrinking, 1 no longer reported. |
+| 29 | W04, period never scored | Pass. Failed as intended, failed step recorded. |
+| 30, 31 | W03 and W04 again, final settings | Pass. No new version or digest added. |
+
+Runs 25, 27 and 29 used temporary settings, since reverted.
+
+## Automated tests
+74 of 74 pass: 18 for periods and digests, 14 for analysis, 15 for ingest, 27 for the mock pipeline.
+
+| Evaluation plan case | Status |
+|---|---|
+| T12 critical reports shown whatever the period | Pass |
+| T14 scores match hand calculation | Pass |
+| T15 period boundaries in UTC | Pass |
+| T17 rerun without duplicates | Pass for imports, analysis, periods and digests |
+| T20 digest totals match snapshots | Pass |
+
+Still not built: T16, decision history.
