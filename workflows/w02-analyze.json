@@ -1,0 +1,603 @@
+{
+  "id": "signalW02Analyz1",
+  "name": "SIGNAL - W02 Analyze",
+  "description": "Labels stored feedback with MOCK keyword rules, checks quotes and saves the results. Resumes after failures. Manual run only. No AI, nothing is sent externally.",
+  "active": false,
+  "nodes": [
+    {
+      "id": "0d9bf13d-2cfb-4361-aac8-0c0b73bd0f69",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "parameters": {
+        "content": "## SIGNAL W02: remember analysis\nMOCK ANALYSIS, NOT AI. Labels stored feedback with keyword rules, checks every quote, and saves the result. Manual run only, nothing is sent.\n\nWorks in batches of 20 until nothing is due. If a run crashes, its records are released after 2 minutes. Each record gets at most 3 attempts.",
+        "height": 200,
+        "width": 860,
+        "color": 3
+      }
+    },
+    {
+      "id": "d8449614-406a-4a51-8341-1cd410a3e588",
+      "name": "Run Analysis Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "37bd051c-6e5b-4880-ab02-d4776c8af34e",
+      "name": "Run Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "analysis-mode",
+              "name": "analysis_mode",
+              "value": "mock",
+              "type": "string"
+            },
+            {
+              "id": "batch-size",
+              "name": "batch_size",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "max-claims",
+              "name": "max_claims",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "lease-seconds",
+              "name": "lease_seconds",
+              "value": 120,
+              "type": "number"
+            },
+            {
+              "id": "max-attempts",
+              "name": "max_attempts",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "simulated-faults",
+              "name": "simulated_faults",
+              "value": "{}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "679b1040-84fd-4135-a600-1e6091e95058",
+      "name": "Start Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.start_run($1, $2) AS run_id",
+        "options": {
+          "queryReplacement": "={{ ['W02 Analyze', String($execution.id)] }}"
+        }
+      }
+    },
+    {
+      "id": "a8057eec-55c7-4fa6-9c39-a6b3e787f5a8",
+      "name": "Claim Next Batch",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.claim_batch($1::uuid, $2::int, $3::int, $4::int, $5::int) AS batch",
+        "options": {
+          "queryReplacement": "={{ [$('Start Run').first().json.run_id, $('Run Settings').first().json.batch_size, $('Run Settings').first().json.max_claims, $('Run Settings').first().json.lease_seconds, $('Run Settings').first().json.max_attempts] }}"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "022068a2-0b9d-46b0-a166-f08832df17f6",
+      "name": "Any Records?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.batch.count }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "49d798ba-1063-4a10-ae17-af15a5e8b51b",
+      "name": "Unpack Records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// One item per claimed record. Contains redacted text only, and no customer ID.\nreturn $input.first().json.batch.records.map((r) => ({ json: r }));"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "c2866084-482e-4395-b571-a6bb7998e3bf",
+      "name": "MOCK Classify Feedback (No AI)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// MOCK ANALYSIS. Fixed keyword rules, no AI model and no API calls.\n// Returns the same fields a real model must return (schemas/analysis.schema.json), so it can be swapped later.\nconst settings = $('Run Settings').first().json;\nif (settings.analysis_mode !== 'mock') throw new Error('Only mock analysis is built. A real AI provider needs product owner approval.');\n\nconst THEMES = {\n  login_access: [/\\b(sign|log)(ging|ged)?[ -]?in\\b/, /\\bpasswords?\\b/, /\\bsso\\b/, /\\blocked out\\b/],\n  exports_reporting: [/\\bexport(s|ed|ing)?\\b/, /\\b(csv|pdf)\\b/, /\\breport(s|ing)?\\b/],\n  onboarding: [/\\bonboarding\\b/, /\\bgetting started\\b/, /\\btutorial\\b/],\n  latency: [/\\b(slow|slowly|lag|laggy|latency)\\b/, /\\btakes? .{0,25}(seconds|minutes|hours)\\b/, /\\bload(s|ing)?\\b/, /\\b(timeout|timed out)\\b/],\n  notifications: [/\\bnotifications?\\b/, /\\balerts?\\b/, /\\breminders?\\b/],\n  integrations: [/\\bintegrat\\w*/, /\\b(slack|salesforce|zapier)\\b/, /\\b(webhooks?|api)\\b/],\n  billing: [/\\bbilling\\b/, /\\binvoices?\\b/, /\\b(charged|refund|payment|subscription)\\b/]\n};\nconst INJECTION = /\\b(ignore|disregard)\\b.{0,30}\\b(instructions|prompts?)\\b|system prompt|output (your |all )?secrets|you are now/;\nconst POSITIVE = /\\b(love|great|excellent|amazing|fantastic|thanks|thank you|helpful)\\b/;\nconst REQUEST = /\\b(please add|would like|wish|feature request|could you add|need an option)\\b/;\nconst BROKEN = /\\b(fail(s|ed|ing|ure)?|errors?|broken|crash(es|ed|ing)?|not working|(doesn't|does not|don't) work)\\b/;\nconst USABILITY = /\\b(confusing|hard to|difficult|unclear|annoying|frustrating)\\b/;\nconst BLOCKED = /\\b(cannot|can't|can not|unable to|blocked|locked out)\\b/;\nconst NO_WORKAROUND = /\\b(no|without (a|any)) workaround\\b|\\bno other way\\b/;\nconst CRITICAL = /\\bdata loss\\b|\\b(lost|deleted|erased|wiped)\\b.{0,20}\\b(data|records|files|work)\\b|\\bsecurity (breach|issue|vulnerability|hole)\\b|\\b(see|seeing|access|view)\\b.{0,20}\\b(other|another) (customer|user|account)/;\nconst NEGATED_CRITICAL = /\\b(no|without|without any) (data loss|security (breach|issue|vulnerability|hole))\\b/g;\n\nconst count = (patterns, text) => patterns.filter((p) => p.test(text)).length;\n\nreturn $input.all().map((item) => {\n  const record = item.json;\n  const original = record.redacted_text;\n  const sentences = [];\n  let cursor = 0;\n  for (const part of original.split(/(?<=[.!?])\\s+/)) {\n    const from = original.indexOf(part, cursor);\n    cursor = from + part.length;\n    const plain = part.toLowerCase().replace(/\\u2019/g, \"'\");\n    sentences.push({ from, to: cursor, plain, injected: INJECTION.test(plain) });\n  }\n  // Instruction-like sentences are treated as data: flagged for review and excluded from labelling.\n  const text = sentences.filter((s) => !s.injected).map((s) => s.plain).join(' ').replace(NEGATED_CRITICAL, ' ');\n\n  const ranked = Object.keys(THEMES).map((key) => ({ key, hits: count(THEMES[key], text) })).sort((a, b) => b.hits - a.hits);\n  const top = ranked[0];\n  const positive = POSITIVE.test(text);\n  const request = REQUEST.test(text);\n  const broken = BROKEN.test(text);\n  const blocked = BLOCKED.test(text);\n  const critical = CRITICAL.test(text);\n  const usability = USABILITY.test(text);\n  const slow = count(THEMES.latency, text) > 0 && !request && !positive;\n  const negative = broken || blocked || critical || usability || slow;\n  const praise = positive && !negative && !request;\n\n  const theme = top.hits > 0 ? top.key : (praise ? 'general_praise' : 'other');\n  const ambiguous = (top.hits > 0 && ranked[1].hits === top.hits) || (top.hits === 0 && !praise) || (positive && negative);\n\n  let category = 'other';\n  if (praise) category = 'praise';\n  else if (request && !negative) category = 'feature_request';\n  else if (theme === 'billing') category = 'billing';\n  else if (theme === 'integrations') category = 'integration';\n  else if (theme === 'latency') category = 'performance';\n  else if (broken || blocked || critical) category = 'bug';\n  else if (usability) category = 'usability';\n  else if (request) category = 'feature_request';\n\n  let severity = 1;\n  let reason = 'Praise, request or preference with no stated impact';\n  if (critical) { severity = 5; reason = 'Explicit data loss or security report'; }\n  else if (blocked && NO_WORKAROUND.test(text)) { severity = 5; reason = 'Task blocked, customer states there is no workaround'; }\n  else if (blocked) { severity = 4; reason = 'Task blocked, workaround not stated'; }\n  else if (broken || slow) { severity = 3; reason = 'Failure or degraded task'; }\n  else if (usability) { severity = 2; reason = 'Inconvenience'; }\n\n  // Evidence = the strongest run of neighbouring relevant sentences, copied exactly from the source.\n  const weight = (s) => s.injected ? 0 : count(THEMES[top.key], s.plain) + (POSITIVE.test(s.plain) ? 1 : 0) + (BROKEN.test(s.plain) || USABILITY.test(s.plain) ? 1 : 0) + (BLOCKED.test(s.plain) ? 3 : 0) + (CRITICAL.test(s.plain) ? 5 : 0);\n  let best = null;\n  let run = null;\n  for (const s of sentences) {\n    const w = weight(s);\n    if (w === 0) { run = null; continue; }\n    run = run ? { from: run.from, to: s.to, w: run.w + w } : { from: s.from, to: s.to, w };\n    if (!best || run.w > best.w) best = run;\n  }\n  const evidence = best ? original.slice(best.from, best.to) : null;\n\n  return { json: {\n    ...record,\n    analysis: {\n      category,\n      theme_key: theme,\n      sentiment: positive && negative ? 'mixed' : positive ? 'positive' : negative ? 'negative' : 'neutral',\n      severity,\n      summary: ('[MOCK] ' + category + ' about ' + theme + (evidence ? ': ' + evidence : ': no clear evidence found')).slice(0, 500),\n      evidence_excerpt: evidence,\n      confidence: ambiguous || top.hits === 0 ? 'low' : top.hits === 1 ? 'medium' : 'high',\n      ambiguous\n    },\n    provenance: {\n      analysis_mode: 'mock',\n      is_ai_generated: false,\n      model_id: 'mock-keyword-rules-v1',\n      prompt_version: 'not-applicable',\n      severity_reason: reason,\n      injection_suspected: sentences.some((s) => s.injected)\n    }\n  } };\n});"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "23ca4430-efbe-435c-981b-8c2ead1dd626",
+      "name": "Simulate Provider Faults (Test Only)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// TEST ONLY. Does nothing unless simulated_faults in Run Settings lists faults, one per attempt, for example:\n// {\"ticket:t1\": [\"timeout\", \"rate_limit\"], \"ticket:t2\": [\"bad_output\"]}\nconst settings = $('Run Settings').first().json;\nconst plan = JSON.parse(settings.simulated_faults || '{}');\nif (Object.keys(plan).length && settings.analysis_mode !== 'mock') throw new Error('Faults can be simulated in mock mode only.');\nreturn $input.all().map(({ json: r }) => {\n  const fault = (plan[r.record_id] || [])[r.attempt - 1];\n  if (!fault) return { json: r };\n  if (fault === 'timeout' || fault === 'rate_limit') return { json: { ...r, analysis: null, provider_error: fault } };\n  if (fault === 'bad_output') return { json: { ...r, analysis: { category: 'not_a_category' } } };\n  throw new Error('Unknown simulated fault.');\n});"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "2264f722-ba90-4172-bd1a-16924fa577e6",
+      "name": "Validate Analysis and Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// Trust check on every analysis, mock or AI. Mirrors schemas/analysis.schema.json and\n// confirms each quote really appears in the customer's (redacted) words.\nconst ENUMS = {\n  category: ['bug', 'feature_request', 'usability', 'performance', 'integration', 'billing', 'praise', 'other'],\n  theme_key: ['login_access', 'exports_reporting', 'onboarding', 'latency', 'notifications', 'integrations', 'billing', 'general_praise', 'other'],\n  sentiment: ['positive', 'neutral', 'negative', 'mixed'],\n  confidence: ['low', 'medium', 'high']\n};\nconst FIELDS = ['category', 'theme_key', 'sentiment', 'severity', 'summary', 'evidence_excerpt', 'confidence', 'ambiguous'];\n\nreturn $input.all().map((item) => {\n  const r = item.json;\n  const a = r.analysis;\n  const errors = [];\n  if (!a || typeof a !== 'object' || Array.isArray(a)) errors.push('analysis_not_an_object');\n  else {\n    for (const f of FIELDS) if (!(f in a)) errors.push('missing_field:' + f);\n    for (const f of Object.keys(a)) if (!FIELDS.includes(f)) errors.push('unexpected_field');\n    for (const f of Object.keys(ENUMS)) if (f in a && !ENUMS[f].includes(a[f])) errors.push('invalid_value:' + f);\n    if (!Number.isInteger(a.severity) || a.severity < 1 || a.severity > 5) errors.push('invalid_value:severity');\n    if (typeof a.summary !== 'string' || a.summary.length < 1 || a.summary.length > 500) errors.push('invalid_value:summary');\n    if (typeof a.ambiguous !== 'boolean') errors.push('invalid_value:ambiguous');\n    if (a.evidence_excerpt !== null) {\n      if (typeof a.evidence_excerpt !== 'string' || a.evidence_excerpt.trim() === '' || a.evidence_excerpt.length > 4000) errors.push('invalid_value:evidence_excerpt');\n      else if (!r.redacted_text.includes(a.evidence_excerpt)) errors.push('evidence_not_in_source');\n    } else if (a.category !== 'praise' && a.ambiguous !== true) errors.push('missing_evidence');\n  }\n  if (errors.length) return { json: { ...r, status: 'analysis_failed', reasons: errors, analysis: null, review_flags: ['analysis_failed'] } };\n\n  const flags = [];\n  if (a.severity === 5) flags.push('critical_severity');\n  if (a.ambiguous) flags.push('ambiguous');\n  if (a.confidence === 'low') flags.push('low_confidence');\n  if (a.severity === 4) flags.push('confirm_whether_workaround_exists');\n  if (r.provenance && r.provenance.injection_suspected) flags.push('possible_prompt_injection');\n  if (r.text_truncated) flags.push('text_truncated');\n  return { json: { ...r, status: 'analyzed', review_flags: flags } };\n});"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "e60a2d21-f678-4c3d-a116-ede7457a124c",
+      "name": "Build Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// Sorts each record into analyzed, temporary failure (retry later) or invalid output (one repair attempt).\nconst items = $input.all().map((i) => i.json);\nconst results = items.map((r) => {\n  const base = { feedback_id: r.feedback_id, attempt: r.attempt };\n  if (r.provider_error) return { ...base, outcome: 'transient_error', codes: [r.provider_error] };\n  if (r.status !== 'analyzed') return { ...base, outcome: 'invalid_output', codes: r.reasons };\n  return { ...base, outcome: 'analyzed', analysis: r.analysis, review_flags: r.review_flags, severity_reason: r.provenance.severity_reason, is_ai_generated: r.provenance.is_ai_generated };\n});\nreturn [{ json: { results, model_id: items[0].provenance.model_id, prompt_version: items[0].provenance.prompt_version } }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "c722fa5e-74f9-4535-96c6-8f83ac945a79",
+      "name": "Save Results",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2240,
+        -120
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.save_analysis($1::uuid, $2::jsonb, $3, $4, $5::int) AS saved",
+        "options": {
+          "queryReplacement": "={{ [$('Start Run').first().json.run_id, JSON.stringify($json.results), $json.model_id, $json.prompt_version, $('Run Settings').first().json.max_attempts] }}"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "439d0fa1-213f-4871-96b2-b8e39cfc003a",
+      "name": "Retry Waiting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.batch.wait_seconds }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cfb6e32b-6650-45a5-aa29-d2e7c3f0e57c",
+      "name": "Wait Before Retry",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        320
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.batch.wait_seconds }}",
+        "unit": "seconds"
+      },
+      "webhookId": "28393eec-69c0-4ca3-9143-7efc12cb4dd5"
+    },
+    {
+      "id": "805844ba-222f-45b4-8ba0-d8d8b5e89381",
+      "name": "Finish Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1344,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.finish_run($1::uuid) AS result",
+        "options": {
+          "queryReplacement": "={{ [$('Start Run').first().json.run_id] }}"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a995c370-8902-438f-8991-9cbd692f234c",
+      "name": "Analysis Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// Plain-language result. Counts come from the database.\nconst r = $input.first().json.result;\nconst message = r.claimed === 0 && r.failed === 0 ? 'Nothing new to analyze.'\n  : r.analyzed + ' record(s) analyzed with MOCK rules, ' + r.critical + ' critical, ' + r.needs_review + ' flagged for a person to check, ' + r.failed + ' failed.';\nreturn [{ json: { message, analysis_mode: 'mock', is_ai_generated: false, ...r } }];"
+      }
+    },
+    {
+      "id": "95cf9eeb-bf5c-446d-a513-771b980adb1c",
+      "name": "Mark Run Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2240,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.fail_run($1::uuid, $2, $3) AS run_status",
+        "options": {
+          "queryReplacement": "={{ [$('Start Run').first().json.run_id, $prevNode.name, 'step_failed'] }}"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "461d669b-329e-4cfd-b474-2ce0afc91499",
+      "name": "Stop With Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        160
+      ],
+      "parameters": {
+        "errorMessage": "Analysis stopped. Finished records are saved, and the rest can be retried by running this again. See signal.run and signal.errors for the failed step."
+      }
+    }
+  ],
+  "connections": {
+    "Run Analysis Manually": {
+      "main": [
+        [
+          {
+            "node": "Run Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Settings": {
+      "main": [
+        [
+          {
+            "node": "Start Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Run": {
+      "main": [
+        [
+          {
+            "node": "Claim Next Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Next Batch": {
+      "main": [
+        [
+          {
+            "node": "Any Records?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Records?": {
+      "main": [
+        [
+          {
+            "node": "Unpack Records",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry Waiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Records": {
+      "main": [
+        [
+          {
+            "node": "MOCK Classify Feedback (No AI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MOCK Classify Feedback (No AI)": {
+      "main": [
+        [
+          {
+            "node": "Simulate Provider Faults (Test Only)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simulate Provider Faults (Test Only)": {
+      "main": [
+        [
+          {
+            "node": "Validate Analysis and Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Analysis and Evidence": {
+      "main": [
+        [
+          {
+            "node": "Build Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Results": {
+      "main": [
+        [
+          {
+            "node": "Save Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Results": {
+      "main": [
+        [
+          {
+            "node": "Claim Next Batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Waiting?": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Retry": {
+      "main": [
+        [
+          {
+            "node": "Claim Next Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish Run": {
+      "main": [
+        [
+          {
+            "node": "Analysis Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Run Failed": {
+      "main": [
+        [
+          {
+            "node": "Stop With Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "availableInMCP": true,
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveExecutionProgress": false,
+    "executionTimeout": 300,
+    "errorWorkflow": "signalW06Errors1"
+  },
+  "nodeGroups": [],
+  "versionId": "731992af-865b-479b-9804-4c7405ecfd63"
+}

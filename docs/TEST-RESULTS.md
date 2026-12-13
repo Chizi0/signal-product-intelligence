@@ -73,3 +73,34 @@ Also tested: simultaneous imports, database permissions, and backup and restore.
 
 ## Problem found and fixed
 PostgreSQL cannot store null characters, so one in a single row would have blocked the whole import. W01 now removes them.
+
+# Test results: W02 Analyze and W06 Errors (stage B, part of M2)
+Run 2026-12-13 UTC on n8n 3.5.6, PostgreSQL 17.12 and Node 22.11.0. Synthetic data and mock analysis only. These are functional checks, not accuracy results.
+
+## Live n8n runs
+| Run | Setup | Result |
+|---|---|---|
+| 16 | 8 pending records; simulated timeout then rate limit on `t1`, one bad output on `t4`, two on `t3` | Pass. 7 analyzed. `t1` succeeded on attempt 3, `t4` on attempt 2, and `t3` was set aside. The run took 18 seconds, including real waits. |
+| 17 | `t3` requeued, then held by a simulated crashed run | Pass. Recovered after the claim expired, and analyzed. |
+| 18 | W06 with sample crash data and the database step replaced | Pass, wiring only. |
+| 19 | Invalid batch size | Pass. Failed as intended, failed step recorded. |
+| 20 | Final version, nothing new | Pass. Nothing analyzed, nothing changed. |
+
+Runs 16 and 19 used temporary settings, since reverted.
+
+## Automated tests
+56 of 56 pass: 14 for analysis, 15 for ingest, 27 for the mock pipeline.
+
+| Evaluation plan case | Status |
+|---|---|
+| T08 bad output repaired once, then set aside | Pass, simulated |
+| T09 timeout and rate limit retries bounded | Pass, simulated. No real provider was called. |
+| T10 expired claim recovered | Pass, simulated crash |
+| T17 failed batch rerun without duplicates | Pass for imports and analysis |
+
+Also tested: two runs at once, batch and run limits, late results, and database permissions.
+
+**Not tested:** W06 started by a real n8n crash, because that needs an automatic run. Its database function and its data handling are covered by automated tests.
+
+## Problem found and fixed
+With no work left, the first version of the claim function told n8n to wait 1 second, repeatedly. A test caught it before it reached the real database.

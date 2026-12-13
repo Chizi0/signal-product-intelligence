@@ -54,3 +54,23 @@ Known limits:
 - An edit that only changes redacted details (a different email address) or text past 4,000 characters is not detected.
 - If the database is down when a run starts, there is no run record. The error appears in n8n only.
 - A run interrupted by a crash stays `running` until the next import closes it.
+
+## 2026-12-12: stage B analysis (part of M2)
+The product owner approved stage B of docs/07-storage-plan.md.
+
+| Decision | Reason |
+|---|---|
+| Retry state is kept in the database, not in n8n | Retries survive a crash, and limits hold across runs. |
+| A claim counts as an attempt, limit 3 | A record that keeps crashing runs is also set aside. |
+| Bad output gets one repair attempt within that limit | Matches W02 in docs/02-architecture.md. With mock rules a repair only runs the rules again. |
+| Claims last 2 minutes | Long enough for a batch, short enough to recover soon. |
+| Late results from an expired claim are ignored | Prevents two runs from saving the same record. |
+| The database also checks that quotes exist in the source | A second check, independent of the workflow. |
+| Customer IDs are not passed to analysis | Analysis does not need them. |
+| Retrying failed records is a manual command | A person should look at the cause first. |
+| W06 is not published | It would never run: n8n starts error workflows for automatic runs only, and Signal has none. |
+
+Known limits:
+- If step failures use up all 3 attempts because of a workflow bug, records are marked failed and need `signal.requeue_failed()`.
+- Edited records in `feedback_revision` are not analyzed. They wait for a person.
+- A new prompt or model version does not yet re-analyze old records.

@@ -31,7 +31,7 @@ To use other synthetic data, replace the CSV in **Load Synthetic Feedback**. Kee
 | Build Markdown Digest | Turns the report into a readable page from a fixed template. Shows up to 5 quotes per problem and lists every evidence ID. Nothing is sent or saved to disk. |
 
 ## Not built yet
-In this workflow: PostgreSQL storage and memory between runs (W01 Ingest now stores feedback, but this demo does not use it), retries and leases, real AI, digest comparison with earlier runs, saved PM decisions, error workflow and dashboard. This is a slice across M1 to M3. W01 Ingest covers M1; M2 and M3 are not complete.
+In this workflow: PostgreSQL storage and memory between runs (W01 Ingest and W02 Analyze now provide both, with retries and leases, but this demo does not use them), real AI, digest comparison with earlier runs, saved PM decisions, error workflow and dashboard. This is a slice across M1 to M3. W01 Ingest covers M1. W02 Analyze covers M2 except for the evaluation harness and labeled examples. M3 is not complete.
 
 ## Export and test
 ```

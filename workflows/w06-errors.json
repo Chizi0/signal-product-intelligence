@@ -1,0 +1,101 @@
+{
+  "id": "signalW06Errors1",
+  "name": "SIGNAL - W06 Errors",
+  "description": "Records which step stopped when a SIGNAL workflow crashes. Stores no error text and sends nothing.",
+  "active": false,
+  "nodes": [
+    {
+      "id": "1c2b3d63-8059-42c5-b412-5d73baca3ee5",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ],
+      "parameters": {
+        "content": "## SIGNAL W06: record crashes\nn8n starts this when W01 or W02 crashes. It records which step stopped, never the error text, and sends nothing.\n\nn8n starts error workflows for automatic runs only, not for runs you start by hand in the editor.",
+        "height": 180,
+        "width": 620,
+        "color": 5
+      }
+    },
+    {
+      "id": "bd77a980-ca5e-4e44-bf4d-dc523533f332",
+      "name": "When a Workflow Crashes",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "71d392a1-f9f9-4527-ae8a-05eb0d6186ed",
+      "name": "Pick Safe Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Keeps the workflow, run and step names only. Error messages can quote feedback, so they are dropped.\nconst e = $input.first().json;\nreturn [{ json: {\n  workflow: String(e.workflow?.name || 'unknown').replace(/^SIGNAL - /, ''),\n  execution_id: String(e.execution?.id || 'unknown'),\n  stage: String(e.execution?.lastNodeExecuted || 'before_first_step')\n} }];"
+      }
+    },
+    {
+      "id": "199eea80-d2ad-4915-bb5c-09294876a4de",
+      "name": "Record Crash",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.record_crash($1, $2, $3) AS result",
+        "options": {
+          "queryReplacement": "={{ [$json.workflow, $json.execution_id, $json.stage] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When a Workflow Crashes": {
+      "main": [
+        [
+          {
+            "node": "Pick Safe Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Safe Details": {
+      "main": [
+        [
+          {
+            "node": "Record Crash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "availableInMCP": true,
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveExecutionProgress": false,
+    "executionTimeout": 60
+  },
+  "nodeGroups": [],
+  "versionId": "268e7a4b-cb3c-4ea5-9ec9-3fa641fb66e7"
+}
