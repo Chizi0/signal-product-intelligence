@@ -1,0 +1,503 @@
+{
+  "id": "signalW03Aggreg1",
+  "name": "SIGNAL - W03 Aggregate",
+  "description": "Scores stored, analyzed feedback for one period and saves the result as a new version. MOCK analysis, synthetic data. Manual run only, nothing is sent externally.",
+  "active": false,
+  "nodes": [
+    {
+      "id": "0cbe8d29-f09d-497e-ac64-9aa64de4877c",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "parameters": {
+        "content": "## SIGNAL W03: score a period\nScores stored feedback for the period in Run Settings and saves it. Uses the same grouping and scoring as the mock pipeline. MOCK labels, not AI.\n\nRecalculating keeps the old version. If nothing changed, no new version is added.\n\nTo compare periods in the digest, run this once for each: set window_end_utc to the start of the current period to score the one before it.",
+        "height": 220,
+        "width": 860,
+        "color": 4
+      }
+    },
+    {
+      "id": "ce07441d-996e-48b9-bc30-74b1e414d010",
+      "name": "Run Aggregate Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "e48d225f-a986-4d8f-966f-861ae3fbc2fa",
+      "name": "Run Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "window-end",
+              "name": "window_end_utc",
+              "value": "2026-12-12T00:00:00Z",
+              "type": "string"
+            },
+            {
+              "id": "window-days",
+              "name": "window_days",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "formula-version",
+              "name": "formula_version",
+              "value": "discovery-priority-v1",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d6a54671-558c-4f65-928e-64a6e1d1d51b",
+      "name": "Start Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.start_run($1, $2) AS run_id",
+        "options": {
+          "queryReplacement": "={{ ['W03 Aggregate', String($execution.id)] }}"
+        }
+      }
+    },
+    {
+      "id": "878c542d-c90c-47b5-a783-b3c077f21819",
+      "name": "Load Period",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.load_period($2::timestamptz - make_interval(days => $1::int), $2::timestamptz) AS period",
+        "options": {
+          "queryReplacement": "={{ [$('Run Settings').first().json.window_days, $('Run Settings').first().json.window_end_utc] }}"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "38bf30db-a254-4ddd-b557-04f00040429b",
+      "name": "Unpack Period Records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// One item per analyzed record. An empty period passes one placeholder so the report is still built.\nconst records = $input.first().json.period.records;\nreturn (records.length ? records : [{ row_number: 0, status: 'empty_period' }]).map((json) => ({ json }));"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Groups analyzed feedback by theme inside the reporting window. Counting is plain arithmetic, no AI.\nconst settings = $('Run Settings').first().json;\nconst DAY = 24 * 60 * 60 * 1000;\nconst end = Date.parse(settings.window_end_utc);\nif (Number.isNaN(end) || !(settings.window_days > 0)) throw new Error('Run Settings has an invalid reporting window.');\nconst start = end - settings.window_days * DAY;\nconst recentFrom = end - 7 * DAY;\n\nconst records = $input.all().map((i) => i.json).sort((a, b) => a.row_number - b.row_number);\nconst analyzed = records.filter((r) => r.status === 'analyzed').map((r) => {\n  const t = Date.parse(r.occurred_at);\n  return { ...r, in_window: t >= start && t < end, is_recent: t >= recentFrom && t < end }; // start included, end excluded\n});\nconst inWindow = analyzed.filter((r) => r.in_window);\nconst problems = inWindow.filter((r) => r.analysis.category !== 'praise' && r.analysis.theme_key !== 'general_praise');\n\nconst themes = [...new Set(problems.map((r) => r.analysis.theme_key))].map((key) => {\n  const group = problems.filter((r) => r.analysis.theme_key === key);\n  const sources = [...new Set(group.map((r) => r.source))].sort();\n  const known = new Set(group.filter((r) => r.customer_key).map((r) => r.customer_key));\n  return {\n    theme_key: key,\n    record_count: group.length,\n    recent_record_count: group.filter((r) => r.is_recent).length,\n    sources,\n    distinct_customers_known: known.size,\n    records_with_unknown_customer: group.filter((r) => !r.customer_key).length,\n    severity_mean: group.reduce((sum, r) => sum + r.analysis.severity, 0) / group.length,\n    severity_max: Math.max(...group.map((r) => r.analysis.severity)),\n    is_recurring: group.length >= 3 && sources.length >= 2,\n    sparse_evidence: group.length < 3 || sources.length < 2,\n    has_evidence: group.some((r) => r.analysis.evidence_excerpt),\n    evidence: group.map((r) => ({ record_id: r.record_id, occurred_at: r.occurred_at, category: r.analysis.category, sentiment: r.analysis.sentiment, severity: r.analysis.severity, excerpt: r.analysis.evidence_excerpt, same_text_as_earlier_records: r.same_text_as }))\n  };\n});\n\nreturn [{ json: {\n  window: { start_utc: new Date(start).toISOString(), end_utc: new Date(end).toISOString(), recent_from_utc: new Date(recentFrom).toISOString(), days: settings.window_days },\n  records: records.map((r) => analyzed.find((a) => a.row_number === r.row_number) || r),\n  themes,\n  critical_records: analyzed.filter((r) => r.analysis.severity === 5) // kept even if outside the window\n} }];"
+      },
+      "id": "ac3c32ec-305a-4925-b6dc-fa20632144e8",
+      "name": "Group Recurring Problems",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Formula from docs/03-ai-and-scoring.md. Ranks what to INVESTIGATE first. Not RICE, reach or revenue.\n// Score = round(100 * (0.40*F + 0.35*S + 0.15*C + 0.10*R))\nconst settings = $('Run Settings').first().json;\nif (settings.formula_version !== 'discovery-priority-v1') throw new Error('Unknown formula version in Run Settings.');\nconst WEIGHTS = { frequency: 0.40, severity: 0.35, corroboration: 0.15, recency: 0.10 };\nconst data = $input.first().json;\nconst tidy = (n) => Number(n.toFixed(6)); // removes floating point noise before rounding\n\nconst scored = data.themes.filter((t) => t.has_evidence).map((t) => {\n  const F = Math.min(t.record_count / 20, 1);\n  const S = (t.severity_mean - 1) / 4;\n  const C = Math.min(t.sources.length / 3, 1);\n  const R = t.recent_record_count / t.record_count;\n  const points = { frequency: tidy(100 * WEIGHTS.frequency * F), severity: tidy(100 * WEIGHTS.severity * S), corroboration: tidy(100 * WEIGHTS.corroboration * C), recency: tidy(100 * WEIGHTS.recency * R) };\n  const unrounded = tidy(100 * (WEIGHTS.frequency * F + WEIGHTS.severity * S + WEIGHTS.corroboration * C + WEIGHTS.recency * R));\n  return { ...t, score: Math.round(unrounded), score_breakdown: {\n    formula_version: settings.formula_version,\n    unrounded_score: unrounded,\n    points,\n    weights: WEIGHTS,\n    inputs: {\n      frequency: t.record_count + ' of 20 records',\n      severity: 'mean ' + tidy(t.severity_mean) + ' on a 1 to 5 scale',\n      corroboration: t.sources.length + ' of 3 sources',\n      recency: t.recent_record_count + ' of ' + t.record_count + ' records in the final 7 days'\n    }\n  } };\n});\nscored.sort((a, b) => b.score - a.score || b.severity_mean - a.severity_mean || a.theme_key.localeCompare(b.theme_key));\n\nreturn [{ json: {\n  ...data,\n  themes: scored.map((t, i) => ({ rank: i + 1, ...t })),\n  unscored_themes: data.themes.filter((t) => !t.has_evidence).map((t) => ({ theme_key: t.theme_key, record_count: t.record_count, reason: 'no_evidence' }))\n} }];"
+      },
+      "id": "884e5995-d2ff-479b-ad12-aae997e11933",
+      "name": "Score Discovery Priority",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.critical_records.length }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "59de5356-8753-4f24-bce4-684217747bb0",
+      "name": "Any Critical Reports?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1568,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One severity 5 report is enough to escalate, whatever its priority score. Nothing is sent: a person must triage.\nconst data = $input.first().json;\nreturn [{ json: { ...data, escalations: data.critical_records.map((r) => ({\n  record_id: r.record_id,\n  theme_key: r.analysis.theme_key,\n  severity: r.analysis.severity,\n  why_escalated: r.provenance.severity_reason,\n  evidence_excerpt: r.analysis.evidence_excerpt,\n  occurred_at: r.occurred_at,\n  in_reporting_window: r.in_window,\n  triage_status: 'needs_urgent_human_triage',\n  incident_verified: false,\n  notification_sent: false\n})) } }];"
+      },
+      "id": "93560665-c7af-4cb1-8dce-28f71ea8e405",
+      "name": "Prepare Critical Escalations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -120
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Assembles the final JSON from fixed templates. Every number traces back to source record IDs.\nconst data = $input.first().json;\nconst LABELS = { login_access: 'Login and access', exports_reporting: 'Exports and reporting', onboarding: 'Onboarding', latency: 'Speed and loading', notifications: 'Notifications', integrations: 'Integrations', billing: 'Billing', general_praise: 'General praise', other: 'Uncategorized' };\nconst escalations = data.escalations || [];\nconst withStatus = (s) => data.records.filter((r) => r.status === s);\nconst analyzed = withStatus('analyzed');\nconst counts = {\n  rows_received: data.records.length,\n  analyzed: analyzed.length,\n  quarantined: withStatus('quarantined').length,\n  duplicates: withStatus('duplicate').length,\n  revisions_to_review: withStatus('revision_review').length,\n  analysis_failed: withStatus('analysis_failed').length\n};\nconst excluded = (r) => ({ row_number: r.row_number, record_id: r.record_id, reasons: r.reasons, duplicate_of: r.duplicate_of });\n\nfunction nextAction(t) {\n  if (t.severity_max === 5) return 'Triage the critical report urgently and verify it with the reporting customer, whatever the score.';\n  if (t.is_recurring) return 'Review the evidence, reproduce the reported problems and interview affected customers.';\n  return 'Check for more evidence before investing. Contact the reporting customer(s) if known.';\n}\n\nconst opportunities = data.themes.map((t) => {\n  const uncertainty = [];\n  if (t.sparse_evidence) uncertainty.push('Sparse evidence: fewer than 3 records or only one source.');\n  if (t.records_with_unknown_customer) uncertainty.push(t.records_with_unknown_customer + ' record(s) have no customer ID, so the number of affected customers is unknown.');\n  if (t.theme_key === 'other') uncertainty.push('Catch-all theme: these records may describe unrelated problems.');\n  uncertainty.push('Records in one theme may have different root causes. Labels come from mock keyword rules.');\n  return {\n    rank: t.rank,\n    theme_key: t.theme_key,\n    problem: LABELS[t.theme_key] + ': ' + t.record_count + ' record(s) from ' + t.sources.length + ' source(s)',\n    discovery_priority_score: t.score,\n    is_recurring: t.is_recurring,\n    sparse_evidence: t.sparse_evidence,\n    contains_critical_report: t.severity_max === 5,\n    record_count: t.record_count,\n    sources: t.sources,\n    distinct_customers_known: t.distinct_customers_known || null,\n    records_with_unknown_customer: t.records_with_unknown_customer,\n    score_breakdown: t.score_breakdown,\n    evidence_ids: t.evidence.map((e) => e.record_id),\n    evidence: t.evidence,\n    proposed_discovery_action: nextAction(t),\n    uncertainty,\n    decision_status: 'pending_pm_review'\n  };\n});\nconst recurring = opportunities.filter((o) => o.is_recurring);\n\nreturn [{ json: {\n  report_type: 'signal_product_intelligence',\n  report_version: '1.0',\n  analysis_notice: {\n    analysis_mode: 'mock',\n    is_ai_generated: false,\n    data_is_synthetic: true,\n    model_id: 'mock-keyword-rules-v1',\n    message: 'MOCK ANALYSIS of synthetic data. Keyword rules, not AI. Do not use for real product decisions.',\n    api_calls: 0,\n    cost_usd: 0\n  },\n  run: { run_id: String($execution.id), generated_at: new Date().toISOString() },\n  window: data.window,\n  summary: {\n    headline: recurring.length + ' recurring problem(s), ' + escalations.length + ' critical report(s) needing urgent human triage',\n    top_priority_theme: opportunities.length ? opportunities[0].theme_key : null,\n    recurring_themes: recurring.map((o) => o.theme_key)\n  },\n  critical_escalations: escalations,\n  opportunities,\n  unscored_themes: data.unscored_themes,\n  praise: analyzed.filter((r) => r.in_window && (r.analysis.category === 'praise' || r.analysis.theme_key === 'general_praise')).map((r) => ({ record_id: r.record_id, theme_key: r.analysis.theme_key, excerpt: r.analysis.evidence_excerpt })),\n  review_queue: data.records.filter((r) => r.review_flags && r.review_flags.length).map((r) => ({ record_id: r.record_id, flags: r.review_flags, reasons: r.reasons })),\n  data_quality: {\n    counts,\n    counts_reconcile: counts.rows_received === counts.analyzed + counts.quarantined + counts.duplicates + counts.revisions_to_review + counts.analysis_failed,\n    outside_window: analyzed.filter((r) => !r.in_window).map((r) => r.record_id),\n    quarantined: withStatus('quarantined').map(excluded),\n    duplicates: withStatus('duplicate').map(excluded),\n    revisions_to_review: withStatus('revision_review').map(excluded)\n  },\n  limitations: [\n    'Scores rank discovery work. They do not measure reach, revenue, effort or business impact.',\n    'Counts describe this sample only, not the whole customer base.',\n    'Severity reflects what customers stated. No incident has been verified.',\n    'Duplicates are detected within one run. There is no database yet, so nothing is remembered between runs.'\n  ]\n} }];"
+      },
+      "id": "565ce989-f8ae-4bbf-addb-791bad393be0",
+      "name": "Build Intelligence Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "9e538e64-c591-403f-847f-12214916840a",
+      "name": "Build Period Snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Prepares the version to save: the report without run details, plus each scored theme and the analyses behind it.\nconst { run, data_quality, limitations, ...report } = $input.first().json;\nconst period = $('Load Period').first().json.period;\nconst analysisIds = new Map(period.records.map((r) => [r.record_id, r.analysis_id]));\n\n// The report is labelled as mock, so refuse anything that is not.\nif (period.records.some((r) => r.provenance.is_ai_generated || r.provenance.model_id !== report.analysis_notice.model_id)) {\n  throw new Error('This period holds analysis from another model. The report labels need updating first.');\n}\n\nconst themes = report.opportunities.map((o) => ({\n  theme_key: o.theme_key,\n  rank: o.rank,\n  score: o.discovery_priority_score,\n  record_count: o.record_count,\n  distinct_sources: o.sources.length,\n  distinct_customers: o.distinct_customers_known,\n  severity_mean: o.evidence.reduce((sum, e) => sum + e.severity, 0) / o.evidence.length,\n  analysis_ids: o.evidence_ids.map((id) => analysisIds.get(id))\n}));\n\nreturn [{ json: { themes, report: {\n  ...report,\n  report_type: 'signal_period_snapshot',\n  data_quality: period.counts,\n  limitations: [\n    'Scores rank discovery work. They do not measure reach, revenue, effort or business impact.',\n    'Counts describe stored feedback only, not the whole customer base.',\n    'Severity reflects what customers stated. No incident has been verified.',\n    'Rows rejected during import are not counted here, because they may have no valid date.'\n  ]\n} } }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "fa8d83ef-d023-4309-84fc-c39e12d1df67",
+      "name": "Save Snapshot",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2464,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.save_snapshot($3::uuid, $2::timestamptz - make_interval(days => $1::int), $2::timestamptz, $4, $5::jsonb, $6::jsonb) AS saved",
+        "options": {
+          "queryReplacement": "={{ [$('Run Settings').first().json.window_days, $('Run Settings').first().json.window_end_utc, $('Start Run').first().json.run_id, $('Run Settings').first().json.formula_version, JSON.stringify($json.report), JSON.stringify($json.themes)] }}"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "f93e9194-34f6-41d5-bef2-97553fc5f182",
+      "name": "Aggregate Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Plain-language result.\nconst saved = $input.first().json.saved;\nconst { report } = $('Build Period Snapshot').first().json;\nconst span = report.window.start_utc.slice(0, 10) + ' to ' + report.window.end_utc.slice(0, 10);\nreturn [{ json: {\n  message: saved.is_new\n    ? 'Saved version ' + saved.version + ' for ' + span + ': ' + report.opportunities.length + ' ranked problem(s) from ' + report.data_quality.analyzed + ' analyzed record(s).'\n    : 'Nothing changed for ' + span + '. Version ' + saved.version + ' is still current.',\n  waiting_for_analysis: report.data_quality.waiting_for_analysis,\n  ...saved,\n  report\n} }];"
+      }
+    },
+    {
+      "id": "90bdc9dd-47b4-4620-afac-5fe859c07216",
+      "name": "Mark Run Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2464,
+        240
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT signal.fail_run($1::uuid, $2, $3) AS run_status",
+        "options": {
+          "queryReplacement": "={{ [$('Start Run').first().json.run_id, $prevNode.name, 'step_failed'] }}"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "48a29152-0473-41c2-9c9c-648a74e831c4",
+      "name": "Stop With Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2688,
+        240
+      ],
+      "parameters": {
+        "errorMessage": "Scoring stopped and nothing was saved. See signal.run and signal.errors for the failed step."
+      }
+    }
+  ],
+  "connections": {
+    "Run Aggregate Manually": {
+      "main": [
+        [
+          {
+            "node": "Run Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Settings": {
+      "main": [
+        [
+          {
+            "node": "Start Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Run": {
+      "main": [
+        [
+          {
+            "node": "Load Period",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Period": {
+      "main": [
+        [
+          {
+            "node": "Unpack Period Records",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Period Records": {
+      "main": [
+        [
+          {
+            "node": "Group Recurring Problems",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group Recurring Problems": {
+      "main": [
+        [
+          {
+            "node": "Score Discovery Priority",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Discovery Priority": {
+      "main": [
+        [
+          {
+            "node": "Any Critical Reports?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Critical Reports?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Critical Escalations",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Intelligence Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Critical Escalations": {
+      "main": [
+        [
+          {
+            "node": "Build Intelligence Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Intelligence Report": {
+      "main": [
+        [
+          {
+            "node": "Build Period Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Period Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Save Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Run Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Run Failed": {
+      "main": [
+        [
+          {
+            "node": "Stop With Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "availableInMCP": true,
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveExecutionProgress": false,
+    "executionTimeout": 120
+  },
+  "nodeGroups": [],
+  "versionId": "0a3ee6b2-4946-4657-ae2f-3655d167ae02"
+}

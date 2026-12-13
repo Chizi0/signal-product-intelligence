@@ -74,3 +74,22 @@ Known limits:
 - If step failures use up all 3 attempts because of a workflow bug, records are marked failed and need `signal.requeue_failed()`.
 - Edited records in `feedback_revision` are not analyzed. They wait for a person.
 - A new prompt or model version does not yet re-analyze old records.
+
+## 2026-12-13: stage C periods (M3)
+The product owner approved stage C of docs/07-storage-plan.md.
+
+| Decision | Reason |
+|---|---|
+| Every recalculation that changes something is saved as a new version | Changes the unique key in docs/02-architecture.md. PM decisions will need the evidence that was shown at the time. |
+| W03 reuses the mock pipeline's grouping, scoring and report code unchanged | Tests confirm both give the same result on the fixture. |
+| Change is judged on record counts only | Simple and traceable. Scores also move with severity and recency, so they are harder to read as a trend. |
+| A missing or empty earlier period is stated | Otherwise every problem would look new. |
+| Only adjacent periods of the same length and formula are compared | Other comparisons would mislead. |
+| Critical reports from any date appear in the digest | One report outside the period still needs triage. They stay listed until PM decisions are built. |
+| Digests are saved in the database | Replaces the local file in W04 of docs/02-architecture.md, which would need container file access. |
+| W03 refuses analysis from another model | The report is labelled as mock, so mixing in AI results would mislabel them. |
+
+Known limits:
+- The period is set by hand in both workflows. There is no schedule.
+- Small counts change easily by chance. The digest says so but does not test for significance.
+- Rows rejected during import are not in the digest, because they may have no valid date. They are in `signal.errors`.

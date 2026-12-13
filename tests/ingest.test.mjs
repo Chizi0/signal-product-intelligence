@@ -37,7 +37,7 @@ function buildRows(csv) {
 const startRun = () => app("SELECT signal.start_run('W01 Ingest', 'test')");
 const ingestSql = (runId, rows, version = 'redact-v1') => `SELECT signal.ingest_batch(${lit(runId)}, ${lit(version)}, ${lit(JSON.stringify(rows))}::jsonb)`;
 const ingest = (csv, version) => JSON.parse(app(ingestSql(startRun(), buildRows(csv), version)));
-const reset = () => admin('TRUNCATE signal.analysis, signal.errors, signal.feedback_revision, signal.feedback, signal.run');
+const reset = () => admin('TRUNCATE signal.digest, signal.theme_snapshot_evidence, signal.theme_snapshot, signal.period_snapshot, signal.analysis, signal.errors, signal.feedback_revision, signal.feedback, signal.run');
 const count = (table, where = 'true') => Number(admin(`SELECT count(*) FROM signal.${table} WHERE ${where}`));
 const counts = (r) => [r.added, r.duplicates, r.replays, r.revisions, r.quarantined];
 const stored = () => admin('SELECT * FROM signal.feedback ORDER BY source, external_id');

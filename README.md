@@ -1,7 +1,7 @@
 # Signal — AI product intelligence
 Build specification v0.1 | Prototype | December 2026
 
-Signal converts fragmented customer feedback into evidence-backed product opportunities. This repository holds the specification and working n8n workflows: a self-contained mock pipeline (docs/06-mock-pipeline.md), W01 Ingest, which stores feedback in PostgreSQL, and W02 Analyze, which labels it and saves the results (both below). Analysis uses keyword rules, not AI. See docs/TEST-RESULTS.md for results. All sample data is synthetic. Start with CLAUDE.md, then read docs in numerical order. See START_HERE.md for the kickoff prompt.
+Signal converts fragmented customer feedback into evidence-backed product opportunities. This repository holds the specification and working n8n workflows: a self-contained mock pipeline (docs/06-mock-pipeline.md) and a stored pipeline (below) that imports feedback into PostgreSQL (W01), labels it (W02), scores it by period (W03) and builds a digest of what changed (W04). Analysis uses keyword rules, not AI. See docs/TEST-RESULTS.md for results. All sample data is synthetic. Start with CLAUDE.md, then read docs in numerical order. See START_HERE.md for the kickoff prompt.
 
 Proposed stack: n8n for orchestration, PostgreSQL for persistence, a configurable LLM API for classification, and a lightweight Next.js/TypeScript dashboard after the core pipeline passes tests. Local Docker Compose is the default development environment; cloud hosting is a later decision. No paid integrations or deployment are authorized by this specification.
 
@@ -52,7 +52,7 @@ The initial persona is a hypothesis to validate through user research.
 | R7 | Provide bounded retries, failure reasons and run IDs without duplicate results. |
 | R8 | Show redacted evidence excerpts and resolvable source IDs; never fabricate quotations or identities. |
 
-**Current status:** The repository contains a working rule-based mock pipeline and PostgreSQL ingestion workflow using synthetic data. Live LLM classification, persistent review decisions and the dashboard are planned capabilities, not claims of completed functionality.
+**Current status:** The repository contains a working rule-based mock pipeline, plus n8n workflows that store feedback in PostgreSQL, save rule-based analysis with bounded retries and crash recovery, score each period, and build a digest of what changed since the previous one. All of it uses synthetic data. Live LLM classification, persistent review decisions and the dashboard are planned capabilities, not claims of completed functionality. Label accuracy has not been measured.
 
 ### Success metrics
 All figures below are proposed validation targets; see [test results](docs/TEST-RESULTS.md) for observed prototype results.
@@ -114,6 +114,23 @@ docker compose exec db psql -U postgres -d signal -c "SELECT f.source, f.externa
 
 To rehearse failures, set `simulated_faults` in **Run Settings**, for example `{"ticket:t1": ["timeout"]}`, and set it back to `{}` afterwards.
 
-**W06 Errors** is not active. n8n starts error workflows for automatic runs only, and Signal has none. If automatic runs are approved later, publish W06 first, then select it as the error workflow in W01 and W02.
+## Run W03 Aggregate and W04 Digest
+Run W01 and W02 first. On a new n8n, also import `workflows/w03-aggregate.json` and `workflows/w04-digest.json`, and select the Postgres credential in every Postgres node.
+
+1. Open **SIGNAL - W03 Aggregate** and select **Execute workflow**. It scores the period in **Run Settings**: the 30 days before `window_end_utc`.
+2. Open **SIGNAL - W04 Digest** and select **Execute workflow**. Copy `digest_markdown` from **Digest Result**.
+
+The digest compares with the period of the same length just before. To score that one too, run W03 with `window_end_utc` set to the start of the current period, then set it back. For the sample data, that is `2026-11-12T00:00:00Z`. Use the same **Run Settings** in W03 and W04.
+
+`fixtures/feedback-previous-period.csv` holds synthetic feedback for the earlier period, and `outputs/sample-period-digest.mock.md` is the resulting digest.
+
+Recalculating a period keeps the earlier version, and adds a new one only if something changed. To read the latest saved digest:
+
+```
+docker compose exec -T db psql -U postgres -d signal -At -c "SELECT markdown FROM signal.digest ORDER BY created_at DESC LIMIT 1"
+```
+
+## Errors, scheduling and shutdown
+**W06 Errors** is not active. n8n starts error workflows for automatic runs only, and Signal has none. If automatic runs are approved later, publish W06 first, then select it as the error workflow in W01 to W04.
 
 Stop the Signal database before running `docker compose down` in the n8n folder, or Docker cannot remove the shared network.
