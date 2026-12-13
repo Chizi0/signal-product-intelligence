@@ -93,3 +93,15 @@ Known limits:
 - The period is set by hand in both workflows. There is no schedule.
 - Small counts change easily by chance. The digest says so but does not test for significance.
 - Rows rejected during import are not in the digest, because they may have no valid date. They are in `signal.errors`.
+
+## 2026-12-13: label evaluation (completes M2 without AI)
+| Decision | Reason |
+|---|---|
+| Product owner approved all 120 drafted labels unchanged, as a set | Recorded as it happened. The review spreadsheet was not marked row by row. |
+| Billing and integration problems keep those categories even when they are bugs | Approved labeling rule. The docs did not settle it. |
+| Mixed messages are labeled by the part that can be acted on | Approved labeling rule. |
+| A blocked task is severity 5 only if there is clearly no way around it | Approved labeling rule. Matches the assumption made for the mock pipeline. |
+| Keyword rules were measured as they were and not tuned | They are a baseline. Tuning them to these examples would inflate the score. |
+| Held-out mistakes are never printed or saved | Keeps that half usable for testing AI. |
+
+The rules fail the M2 accuracy targets. An AI provider still needs separate approval for provider, budget and data handling.

@@ -133,3 +133,8 @@ Runs 25, 27 and 29 used temporary settings, since reverted.
 | T20 digest totals match snapshots | Pass |
 
 Still not built: T16, decision history.
+
+# Test results: evaluation tools
+Run 2026-12-13 UTC. 81 of 81 automated tests pass: 7 for the evaluation calculations and labeled data, 18 for periods and digests, 14 for analysis, 15 for ingest, 27 for the mock pipeline.
+
+These tests check that the measurements are calculated correctly. The measurements themselves are in docs/EVALUATION-RESULTS.md.

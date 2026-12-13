@@ -1,7 +1,7 @@
 # Signal — AI product intelligence
 Build specification v0.1 | Prototype | December 2026
 
-Signal converts fragmented customer feedback into evidence-backed product opportunities. This repository holds the specification and working n8n workflows: a self-contained mock pipeline (docs/06-mock-pipeline.md) and a stored pipeline (below) that imports feedback into PostgreSQL (W01), labels it (W02), scores it by period (W03) and builds a digest of what changed (W04). Analysis uses keyword rules, not AI. See docs/TEST-RESULTS.md for results. All sample data is synthetic. Start with CLAUDE.md, then read docs in numerical order. See START_HERE.md for the kickoff prompt.
+Signal converts fragmented customer feedback into evidence-backed product opportunities. This repository holds the specification and working n8n workflows: a self-contained mock pipeline (docs/06-mock-pipeline.md) and a stored pipeline (below) that imports feedback into PostgreSQL (W01), labels it (W02), scores it by period (W03) and builds a digest of what changed (W04). Analysis uses keyword rules, not AI. See docs/TEST-RESULTS.md for functional tests and docs/EVALUATION-RESULTS.md for label accuracy. All sample data is synthetic. Start with CLAUDE.md, then read docs in numerical order. See START_HERE.md for the kickoff prompt.
 
 Proposed stack: n8n for orchestration, PostgreSQL for persistence, a configurable LLM API for classification, and a lightweight Next.js/TypeScript dashboard after the core pipeline passes tests. Local Docker Compose is the default development environment; cloud hosting is a later decision. No paid integrations or deployment are authorized by this specification.
 
@@ -52,7 +52,7 @@ The initial persona is a hypothesis to validate through user research.
 | R7 | Provide bounded retries, failure reasons and run IDs without duplicate results. |
 | R8 | Show redacted evidence excerpts and resolvable source IDs; never fabricate quotations or identities. |
 
-**Current status:** The repository contains a working rule-based mock pipeline, plus n8n workflows that store feedback in PostgreSQL, save rule-based analysis with bounded retries and crash recovery, score each period, and build a digest of what changed since the previous one. All of it uses synthetic data. Live LLM classification, persistent review decisions and the dashboard are planned capabilities, not claims of completed functionality. Label accuracy has not been measured.
+**Current status:** The repository contains a working rule-based mock pipeline, plus n8n workflows that store feedback in PostgreSQL, save rule-based analysis with bounded retries and crash recovery, score each period, and build a digest of what changed since the previous one. All of it uses synthetic data. Live LLM classification, persistent review decisions and the dashboard are planned capabilities, not claims of completed functionality. The keyword rules are not accurate enough for real use: on 60 held-out synthetic examples they scored 0.31 macro-F1 against a 0.80 target and caught 0 of 5 critical reports ([evaluation results](docs/EVALUATION-RESULTS.md)).
 
 ### Success metrics
 All figures below are proposed validation targets; see [test results](docs/TEST-RESULTS.md) for observed prototype results.
@@ -129,6 +129,9 @@ Recalculating a period keeps the earlier version, and adds a new one only if som
 ```
 docker compose exec -T db psql -U postgres -d signal -At -c "SELECT markdown FROM signal.digest ORDER BY created_at DESC LIMIT 1"
 ```
+
+## Measure label accuracy
+Run `node scripts/evaluate.mjs`. It tests the classifier in `workflows/w02-analyze.json` against 120 labeled synthetic examples, without the database. See `evaluation/README.md` for how the labels were made and how to use the held-out half.
 
 ## Errors, scheduling and shutdown
 **W06 Errors** is not active. n8n starts error workflows for automatic runs only, and Signal has none. If automatic runs are approved later, publish W06 first, then select it as the error workflow in W01 to W04.
